@@ -3,13 +3,18 @@ import { SLOTS, type BuildingKind, type Slot } from "./data/city.ts";
 import { tierOf } from "./data/balance.ts";
 import { advance, RESOURCES } from "./game/advance.ts";
 import { assign, build, cancel } from "./game/commands.ts";
+import { costOf } from "./data/balance.ts";
 import { stockAt } from "./game/economy.ts";
 import { newGame, type GameState } from "./game/state.ts";
 import type { Hour } from "./render/light.ts";
+import { Portraits } from "./render/portraits.ts";
 import { CityView, type Tiers } from "./render/view.ts";
-import { load, parse, save, SAVE_KEY } from "./save/save.ts";
-import { App, AWAY, type Absence, type Light, type UiActions, type UiState } from "./ui/app.tsx";
+import { load, newer, save, SAVE_KEY } from "./save/save.ts";
+import { App, AWAY, usePortraits, type Absence, type Light, type UiActions, type UiState } from "./ui/app.tsx";
+import { fly } from "./ui/flights.ts";
+import { paintMaterials } from "./ui/materials.ts";
 import { Plaques } from "./ui/plaques.ts";
+import { play } from "./ui/sound.ts";
 import "./ui/style.css";
 
 declare global {
@@ -25,6 +30,9 @@ const ui = document.querySelector<HTMLElement>("#ui")!;
 const touch = window.matchMedia("(pointer: coarse)").matches;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+paintMaterials();
+const portraits = new Portraits();
+usePortraits(portraits);
 const view = new CityView(canvas, touch);
 const plaques = new Plaques(document.querySelector<HTMLElement>("#plaques")!, view, choose);
 
@@ -55,9 +63,13 @@ function absence(before: GameState, from: number, after: GameState, now: number)
   };
 }
 
+/** Time of the last save this tab wrote or read. */
+let known = 0;
+
 function start(): UiState {
   const now = Date.now();
   const { state: saved, savedAt } = load(localStorage, now);
+  known = savedAt ?? 0;
   const game = advance(saved, now);
   return {
     game,
@@ -65,6 +77,7 @@ function start(): UiState {
     selected: null,
     light: readLight(),
     absence: savedAt === null ? null : absence(saved, savedAt, game, now),
+    news: [],
     unsaved: false,
   };
 }
@@ -84,7 +97,9 @@ function refresh(): void {
 }
 
 function store(): void {
-  state.unsaved = !save(localStorage, state.game, Date.now());
+  const now = Date.now();
+  state.unsaved = !save(localStorage, state.game, now);
+  known = now;
 }
 
 /** Runs a command at the current time, saves and redraws. */
@@ -103,14 +118,47 @@ function tick(): boolean {
   // Back from a sleeping tab: same message as after closing the page.
   state.absence = absence(before, state.now, state.game, now) ?? state.absence;
   state.now = now;
-  for (const kind of Object.keys(before.levels) as BuildingKind[])
-    if (state.game.levels[kind] > before.levels[kind]) view.hop(kind);
+  if (!state.absence)
+    for (const kind of Object.keys(before.levels) as BuildingKind[])
+      if (state.game.levels[kind] > before.levels[kind]) celebrate(kind, state.game.levels[kind]);
   return state.game !== before;
 }
 
+let newsId = 0;
+/** A site ends in front of the player: petals, a sign and the lyre. */
+function celebrate(kind: BuildingKind, level: number): void {
+  const id = ++newsId;
+  view.celebrate(kind);
+  play("done");
+  state.news = [...state.news, { id, kind, level }];
+  setTimeout(() => {
+    state.news = state.news.filter((n) => n.id !== id);
+  }, 4500);
+}
+
+/** Where a building stands on the screen. */
+const spotOf = (kind: BuildingKind) =>
+  view.anchor(
+    SLOTS.find((s) => s.kind === kind)!,
+    1.5,
+  );
+
 const actions: UiActions = {
-  build: (kind) => act((game, now) => build(game, kind, now)),
-  cancel: (index) => act((game, now) => cancel(game, index, now)),
+  build(kind) {
+    const sites = state.game.queue.length;
+    act((game, now) => build(game, kind, now));
+    const site = state.game.queue.at(-1);
+    if (state.game.queue.length <= sites || !site) return;
+    play("build");
+    fly(portraits, costOf(kind, site.level), spotOf(kind));
+  },
+  cancel(index) {
+    const site = state.game.queue[index];
+    act((game, now) => cancel(game, index, now));
+    if (!site) return;
+    play("cancel");
+    fly(portraits, costOf(site.kind, site.level), spotOf(site.kind), true);
+  },
   assign: (job, count) => act((game, now) => assign(game, job, count, now)),
   setLight(light) {
     state.light = light;
@@ -131,7 +179,10 @@ const actions: UiActions = {
 function choose(slot: Slot | null): void {
   state.selected = slot;
   hovered = null;
-  if (slot) view.focus(slot);
+  if (slot) {
+    view.focus(slot);
+    play("tap");
+  }
   refresh();
 }
 
@@ -168,9 +219,10 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", store);
 // Another tab of the game played: follow it, so the older state never overwrites the newer one.
 window.addEventListener("storage", (e) => {
-  if (e.key !== SAVE_KEY || e.newValue === null) return;
-  const loaded = parse(e.newValue, Date.now());
-  if (loaded) state.game = loaded.state;
+  const loaded = e.key === SAVE_KEY ? newer(localStorage, known, Date.now()) : null;
+  if (!loaded) return;
+  state.game = loaded.state;
+  known = loaded.savedAt!;
 });
 
 let last = 0;

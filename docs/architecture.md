@@ -44,6 +44,7 @@ onglet suit les écritures du premier.
 - La mer porte la profondeur dans ses sommets : couleur et écume en viennent.
 - Végétation, pavés et passants sont instanciés.
 - `CityView.setCity` ne reconstruit que ce qui a changé ; `ui/plaques.ts` place les pastilles de niveau à chaque image.
+- `render/portraits.ts` a son propre moteur de rendu, hors écran : chaque image est calculée une fois, puis gardée.
 - `window.cyclades` expose la vue pour les captures et le débogage.
 
 ## Budget

@@ -30,6 +30,12 @@ assert.deepEqual(
   ["warehouse"],
 );
 
+// The camera must have stopped for the tablet to hold still.
+await page.keyboard.press("Escape");
+await page.evaluate(() => {
+  window.cyclades.view.settle();
+  window.cyclades.view.home();
+});
 await page.click('.plaque:has-text("Scierie")');
 assert.equal(await page.textContent(".panel h2"), "Scierie");
 await page.click('button:text-is("Max")');
@@ -43,7 +49,10 @@ await page.addInitScript(() => {
   const by = 2 * 3_600_000;
   doc.savedAt -= by;
   doc.state.at -= by;
-  doc.state.siteEnds -= by;
+  // The slow renderer may have let the site finish already: put it back at work.
+  doc.state.levels.warehouse = 0;
+  doc.state.queue = [{ kind: "warehouse", level: 1, duration: 20_000 }];
+  doc.state.siteEnds = doc.savedAt + 10_000;
   localStorage.setItem("cyclades.save", JSON.stringify(doc));
 });
 await page.reload();

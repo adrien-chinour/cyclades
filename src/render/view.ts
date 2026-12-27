@@ -9,6 +9,7 @@ import { Daylight, type Hour } from "./light.ts";
 import { buildNature } from "./nature.ts";
 import { buildFarIslands, buildSea, type Sea } from "./sea.ts";
 import { houseSpots, type Ground, type Spot } from "./settle.ts";
+import { Petals } from "./petals.ts";
 import { buildStreets, buildTerrain, groundProbe } from "./terrain.ts";
 
 export type Tiers = Record<BuildingKind, Tier>;
@@ -29,6 +30,7 @@ export class CityView {
   private readonly buildings = new Map<string, { tier: Tier; root: THREE.Group }>();
   private readonly hits: THREE.Mesh[] = [];
   private readonly ring: THREE.Mesh;
+  private readonly petals = new Petals();
   private houses: THREE.Group | null = null;
   private houseCount = -1;
   private work: { id: string; root: THREE.Group } | null = null;
@@ -76,6 +78,7 @@ export class CityView {
       new THREE.MeshBasicMaterial({ color: 0xffd166, toneMapped: false }),
     );
     this.ring.visible = false;
+    this.scene.add(this.petals.mesh);
     this.scene.add(this.ring);
 
     this.controls = new MapControls(this.camera, canvas);
@@ -112,12 +115,18 @@ export class CityView {
 
   /** Glides to a slot, kept in the upper half of a tall screen where the panel does not cover it. */
   focus(slot: Slot): void {
-    this.glide = new THREE.Vector3(slot.x, slot.y, slot.z + (this.camera.aspect < 0.9 ? 9 : 1));
+    const far = this.controls.getDistance();
+    // Within the bounds of `frame`, or the glide would never arrive.
+    this.glide = new THREE.Vector3(slot.x, slot.y, Math.min(36, slot.z + (this.camera.aspect < 0.9 ? far * 0.2 : 1)));
   }
 
   /** Ends the running transitions at once, for screenshots. */
   settle(): void {
     this.daylight.snap();
+    // An update without damping drops the inertia left by the last gesture.
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = true;
     if (this.glide) {
       this.camera.position.add(this.glide).sub(this.controls.target);
       this.controls.target.copy(this.glide);
@@ -177,11 +186,12 @@ export class CityView {
     this.work = { id: slot.id, root };
   }
 
-  /** A building just gained a level: it hops, even when its look does not change. */
-  hop(kind: BuildingKind): void {
+  /** A building just gained a level: it hops, under a shower of petals. */
+  celebrate(kind: BuildingKind): void {
     const slot = SLOTS.find((s) => s.kind === kind);
     const root = slot && this.buildings.get(slot.id)?.root;
     if (root && !this.rising.has(root)) this.rising.set(root, 0.6);
+    if (slot) this.petals.burst(slot.x, slot.y + 3, slot.z);
   }
 
   private drop(root: THREE.Group): void {
@@ -223,6 +233,7 @@ export class CityView {
     this.sea.time.value = t;
     this.life.update(t);
     this.daylight.update(dt);
+    this.petals.update(dt);
     for (const [root, age] of this.rising) {
       const k = clamp(age + dt / 0.55, 0, 1);
       // Small overshoot, like a piece set down on the model.
@@ -241,7 +252,7 @@ export class CityView {
       if (move.length() < 0.002) this.glide = null;
     }
 
-    target.set(clamp(target.x, -40, 40), clamp(target.y, 0, 12), clamp(target.z, -40, 24));
+    target.set(clamp(target.x, -40, 40), clamp(target.y, 0, 12), clamp(target.z, -40, 36));
     this.controls.update(dt);
     this.renderer.render(this.scene, this.camera);
   }

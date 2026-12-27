@@ -52,6 +52,16 @@ export function load(store: Store, now: number): Loaded {
   return { state: newGame(now), savedAt: null };
 }
 
+/**
+ * The save in the store, if it is newer than `known`. Storage events may arrive late (the page that was just
+ * reloaded still announces its last write), so what they carry is never trusted.
+ */
+export function newer(store: Store, known: number, now: number): Loaded | null {
+  const text = store.getItem(SAVE_KEY);
+  const loaded = text === null ? null : parse(text, now);
+  return loaded?.savedAt && loaded.savedAt > known ? loaded : null;
+}
+
 /** False when the browser refuses to store (private mode, full disk). */
 export function save(store: Store, state: GameState, now: number): boolean {
   try {

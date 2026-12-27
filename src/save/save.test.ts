@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { newGame } from "../game/state.ts";
-import { load, save, SAVE_KEY, SAVE_VERSION } from "./save.ts";
+import { load, newer, save, SAVE_KEY, SAVE_VERSION } from "./save.ts";
 
 function memory(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -41,6 +41,15 @@ describe("la sauvegarde", () => {
     const { state } = load(store, 400_000);
     expect(state.at).toBe(300_000);
     expect(state.siteEnds).toBe(360_000);
+  });
+
+  it("ne suit un autre onglet que s’il a joué plus récemment", () => {
+    const store = memory();
+    const state = { ...newGame(1000), population: 33 };
+    save(store, state, 5000);
+    expect(newer(store, 4000, 9000)).toEqual({ state, savedAt: 5000 });
+    expect(newer(store, 5000, 9000)).toBeNull();
+    expect(newer(memory(), 0, 9000)).toBeNull();
   });
 
   it("dit quand le navigateur refuse d’écrire", () => {

@@ -14,6 +14,9 @@ interface Scene {
   camera?: [x: number, y: number, z: number, distance: number, polar?: number, azimuth?: number];
   select?: string;
   mobile?: boolean;
+  small?: boolean;
+  /** Shoot as soon as this shows up. */
+  until?: string;
 }
 
 const HOUR = 3_600_000;
@@ -30,6 +33,15 @@ const SCENES: Record<string, Scene> = {
   debut: { game: () => newGame(Date.now()) },
   "debut-entrepot": { game: () => newGame(Date.now()), select: "warehouse" },
   "bourg-chantier": { game: working, select: "winepress" },
+  "fin-chantier": {
+    game: () => {
+      const s = working();
+      return { ...s, siteEnds: Date.now() + 9000 };
+    },
+    camera: [1, 3, -11, 46, 1, 0.1],
+    until: ".news .sign",
+    small: true,
+  },
   "plan-chantier": { game: working, camera: [1, 3, -11, 36, 1.05, 0.2] },
   "cite-midi": { game: () => cityAt(11, 420), light: "midi" },
   "cite-nuit": { game: () => cityAt(11, 420), light: "nuit" },
@@ -42,8 +54,8 @@ const SCENES: Record<string, Scene> = {
 const names = process.argv.slice(2);
 const browser = await launch();
 for (const name of names.length ? names : Object.keys(SCENES)) {
-  const { mobile, game, camera, select, ...opts } = SCENES[name];
-  const page = await open(browser, mobile ? "mobile" : "bureau", { ...opts, game: game?.() });
+  const { mobile, small, game, camera, select, until, ...opts } = SCENES[name];
+  const page = await open(browser, mobile ? "mobile" : small ? "geste" : "bureau", { ...opts, game: game?.() });
   await page.evaluate(
     ({ camera, select }) => {
       if (camera) window.cyclades.view.look(...camera);
@@ -52,7 +64,8 @@ for (const name of names.length ? names : Object.keys(SCENES)) {
     },
     { camera, select },
   );
-  await shot(page, name, 3000);
+  if (until) await page.waitForSelector(until);
+  await shot(page, name, until ? 900 : 3000);
   await page.context().close();
 }
 await finish(browser);
