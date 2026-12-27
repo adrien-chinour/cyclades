@@ -50,7 +50,7 @@ ivoire et un seul accent, la terre cuite. Surfaces planes, aucune texture ; la c
 
 | Élément | Rôle |
 |---|---|
-| Barre du haut | réserves, débits, habitants, bonheur ; les biens d'outre-mer apparaissent avec le port |
+| Bloc flottant du haut | réserves, débits, habitants, bonheur ; les biens d'outre-mer apparaissent avec le port |
 | Colonne de gauche | objectif en cours, puis chantiers (cité) ou navires (archipel) |
 | Barre des écrans | Cité, Archipel, Recherche, Menu ; une pastille compte ce qui attend le joueur |
 | Panneau de droite | bâtiment ou île : vue 3D sur fond noir, effets, prix, action |
