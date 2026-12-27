@@ -62,9 +62,20 @@ export function cityAt(level: number, population: number, extra: Partial<GameSta
 export async function open(
   browser: Browser,
   device: keyof typeof VIEWPORTS,
-  opts: { game?: GameState; away?: number; light?: string; scheme?: "light" | "dark" } = {},
+  opts: {
+    game?: GameState;
+    away?: number;
+    light?: string;
+    scheme?: "light" | "dark";
+    reduced?: boolean;
+    arrival?: boolean;
+  } = {},
 ): Promise<Page> {
-  const context = await browser.newContext({ ...VIEWPORTS[device], colorScheme: opts.scheme ?? "dark" });
+  const context = await browser.newContext({
+    ...VIEWPORTS[device],
+    colorScheme: opts.scheme ?? "dark",
+    reducedMotion: opts.reduced ? "reduce" : "no-preference",
+  });
   const doc =
     opts.game && JSON.stringify({ v: SAVE_VERSION, savedAt: Date.now() - (opts.away ?? 0), state: opts.game });
   await context.addInitScript(
@@ -85,6 +96,8 @@ export async function open(
   });
   await page.goto(URL);
   await page.waitForFunction(() => window.cyclades !== undefined);
+  // Scenarios start from a camera at rest.
+  if (!opts.arrival) await page.evaluate(() => window.cyclades.view.settle());
   return page;
 }
 

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mulberry32, type Rng } from "../core/rng.ts";
 import { inland, wobble } from "../data/relief.ts";
-import { C, geometry, paint } from "./kit.ts";
+import { C, foliage, geometry, paint } from "./kit.ts";
 import { slope, slotGap, streetDistance, type Ground, type Spot } from "./settle.ts";
 
 type Piece = [THREE.BufferGeometry, number, [number, number, number], [number, number, number]?];
@@ -123,7 +123,7 @@ export function buildNature(ground: Ground, houses: Spot[]): THREE.Group {
   const group = new THREE.Group();
   for (const kind of Object.keys(spots) as PlantKind[]) {
     const list = spots[kind];
-    const mesh = new THREE.InstancedMesh(PLANTS[kind], paint, list.length);
+    const mesh = new THREE.InstancedMesh(PLANTS[kind], kind === "rock" ? paint : foliage, list.length);
     const tone = new THREE.Color();
     for (const [i, m] of list.entries()) {
       mesh.setMatrixAt(i, m);

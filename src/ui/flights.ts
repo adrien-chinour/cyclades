@@ -1,7 +1,6 @@
 import type { Cost, Resource } from "../data/balance.ts";
 import type { Portraits } from "../render/portraits.ts";
-
-const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+import { motion } from "./motion.ts";
 
 const centre = (el: Element): { x: number; y: number } => {
   const r = el.getBoundingClientRect();
@@ -10,7 +9,7 @@ const centre = (el: Element): { x: number; y: number } => {
 
 /** Sends the paid resources from the frieze to the building (or back, when refunded). */
 export function fly(portraits: Portraits, cost: Cost, place: { x: number; y: number }, back = false): void {
-  if (still.matches) return;
+  if (motion() !== "full") return;
   for (const resource of Object.keys(cost) as Resource[]) {
     const niche = document.querySelector(`[data-stock="${resource}"] img`);
     if (!niche) continue;

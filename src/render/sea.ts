@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mulberry32 } from "../core/rng.ts";
+import { CLOUDS } from "./wind.ts";
 
 export interface Sea {
   mesh: THREE.Mesh;
@@ -62,7 +63,7 @@ export function buildSea(heightAt: (x: number, z: number) => number): Sea {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform float uTime;\nvarying float vDepth;\nvarying vec2 vSea;",
+        `#include <common>\nuniform float uTime;\nvarying float vDepth;\nvarying vec2 vSea;\n${CLOUDS}`,
       )
       .replace(
         "#include <color_fragment>",
@@ -78,6 +79,8 @@ export function buildSea(heightAt: (x: number, z: number) => number): Sea {
         float ring = fract(d * 1.35 + uTime * 0.11);
         foam = max(foam, smoothstep(0.86, 0.95, ring) * (1.0 - smoothstep(0.45, 1.25, d)) * 0.65);
         diffuseColor.rgb = mix(water, vec3(0.95), foam);
+        // The far sea keeps its even colour.
+        diffuseColor.rgb *= 1.0 - 0.28 * cloudAt(vSea, uTime) * (1.0 - smoothstep(60.0, 110.0, length(vSea)));
         diffuseColor.a = mix(mix(0.62, 0.97, smoothstep(0.1, 2.2, vDepth)), 0.95, foam);`,
       );
   };

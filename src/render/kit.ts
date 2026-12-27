@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mulberry32, type Rng } from "../core/rng.ts";
+import { weather } from "./wind.ts";
 
 /** Palette of the model, shared by every builder (docs/direction-artistique.md). */
 export const C = {
@@ -45,12 +46,20 @@ const V = new THREE.Vector3();
 const COL = new THREE.Color();
 
 /** One material for the whole model: colours live in the vertices, facets come from flat shading. */
-export const paint = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.86 });
-/** What a piece is made of: painted, lit window, or flame. */
-export type Finish = "paint" | "glass" | "fire";
+const MATT = { vertexColors: true, flatShading: true, roughness: 0.86 } as const;
+export const paint = weather(new THREE.MeshStandardMaterial(MATT));
+/** Same paint, bent by the wind: for instanced plants. */
+export const foliage = weather(new THREE.MeshStandardMaterial(MATT), "sway");
+const cloth = weather(new THREE.MeshStandardMaterial(MATT), "ripple");
+/** What a piece is made of: painted, waving cloth, lit window, or flame. */
+export type Finish = "paint" | "cloth" | "glass" | "fire";
 
 /** Flames, bright at any hour. */
 const fire = new THREE.MeshBasicMaterial({ vertexColors: true });
+/** Flames tremble; `t` in seconds. */
+export function flicker(t: number): void {
+  fire.color.setScalar(0.86 + Math.sin(t * 11) * 0.08 + Math.sin(t * 17.3) * 0.06);
+}
 /** Window panes: `setGlow` drives them from day to night. */
 export const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 
@@ -64,6 +73,7 @@ export function setGlow(night: number): void {
 export class Model {
   private readonly parts = {
     paint: { pos: [] as number[], col: [] as number[] },
+    cloth: { pos: [] as number[], col: [] as number[] },
     glass: { pos: [] as number[], col: [] as number[] },
     fire: { pos: [] as number[], col: [] as number[] },
   };
@@ -89,7 +99,7 @@ export class Model {
     const src = flat.getAttribute("position");
     const out = this.parts[finish];
     // A slight shade difference per piece keeps the model hand-made.
-    COL.set(color).multiplyScalar(finish !== "paint" ? 1 : 0.95 + this.rng() * 0.09);
+    COL.set(color).multiplyScalar(finish === "glass" || finish === "fire" ? 1 : 0.95 + this.rng() * 0.09);
     for (let i = 0; i < src.count; i++) {
       V.fromBufferAttribute(src, i).applyMatrix4(m);
       out.pos.push(V.x, V.y, V.z);
@@ -201,7 +211,12 @@ export class Model {
 
   banner(at: Vec3, color: number, h = 2.2): this {
     this.cyl(0.05, 0.04, h, C.woodDark, at, 5);
-    return this.box(0.05, h * 0.5, 0.55, color, [at[0], at[1] + h * 0.46, at[2] + 0.3]);
+    return this.flag(0.55, h * 0.5, color, [at[0], at[1] + h * 0.71, at[2] + 0.3], Math.PI / 2);
+  }
+
+  /** Cloth that ripples, centred on `at`, along x unless turned. */
+  flag(w: number, h: number, color: number, at: Vec3, ry = 0): this {
+    return this.add(new THREE.BoxGeometry(w, h, 0.05, 6, 1, 1), color, { at, rot: [0, ry, 0] }, "cloth");
   }
 
   tree(at: Vec3, s = 1): this {
@@ -213,12 +228,13 @@ export class Model {
     const group = new THREE.Group();
     for (const [data, material] of [
       [this.parts.paint, paint],
+      [this.parts.cloth, cloth],
       [this.parts.glass, glow],
       [this.parts.fire, fire],
     ] as const) {
       if (!data.pos.length) continue;
       const mesh = new THREE.Mesh(geometry(data.pos, data.col), material);
-      mesh.castShadow = mesh.receiveShadow = material === paint;
+      mesh.castShadow = mesh.receiveShadow = material === paint || material === cloth;
       group.add(mesh);
     }
     return group;

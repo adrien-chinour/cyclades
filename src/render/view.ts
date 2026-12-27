@@ -6,13 +6,15 @@ import type { IslandId } from "../data/archipelago.ts";
 import { ArchipelagoView, type Place, type Route } from "./archipelago.ts";
 import { SLOTS, type BuildingKind, type Slot, type Tier } from "../data/city.ts";
 import { buildBuilding, buildScaffold, house } from "./buildings.ts";
-import { C, dispose, Model } from "./kit.ts";
+import { C, dispose, flicker, Model } from "./kit.ts";
 import { buildLife, MILLS, type Life } from "./life.ts";
 import { Daylight, type Hour } from "./light.ts";
 import { buildNature } from "./nature.ts";
 import { buildFarIslands, buildSea, type Sea } from "./sea.ts";
 import { houseSpots, type Ground, type Spot } from "./settle.ts";
 import { Petals } from "./petals.ts";
+import { Puffs, type Source } from "./puffs.ts";
+import { wind } from "./wind.ts";
 import { buildStreets, buildTerrain, groundProbe } from "./terrain.ts";
 
 export type Tiers = Record<BuildingKind, Tier>;
@@ -44,6 +46,8 @@ export class CityView {
   private readonly hits: THREE.Mesh[] = [];
   private readonly ring: THREE.Mesh;
   private readonly petals = new Petals();
+  private readonly puffs = new Puffs();
+  private airs = "";
   private readonly canvas: HTMLCanvasElement;
   private hour: Hour = "matin";
   /** Built on the first visit. */
@@ -57,6 +61,8 @@ export class CityView {
   private work: { id: string; root: THREE.Group } | null = null;
   /** Where the camera is gliding to, if it is. */
   private glide: THREE.Vector3 | null = null;
+  /** What is left of the opening move, from 1 to 0. */
+  private arrival = 0;
   /** Buildings that just changed, growing from the ground. */
   private readonly rising = new Map<THREE.Object3D, number>();
 
@@ -102,7 +108,7 @@ export class CityView {
       new THREE.MeshBasicMaterial({ color: 0xffd166, toneMapped: false }),
     );
     this.ring.visible = false;
-    this.scene.add(this.petals.mesh);
+    this.scene.add(this.petals.mesh, this.puffs.mesh);
     this.scene.add(this.ring);
 
     this.controls = new MapControls(this.camera, canvas);
@@ -119,6 +125,7 @@ export class CityView {
     });
     this.controls.addEventListener("start", () => {
       this.glide = null;
+      this.arrival = 0;
     });
     this.resize();
     this.home();
@@ -139,6 +146,7 @@ export class CityView {
 
   /** Glides to a slot, kept in the upper half of a tall screen where the panel does not cover it. */
   focus(slot: Slot): void {
+    this.arrival = 0;
     const far = this.controls.getDistance();
     // Within the bounds of `frame`, or the glide would never arrive.
     this.glide = new THREE.Vector3(slot.x, slot.y, Math.min(36, slot.z + (this.camera.aspect < 0.9 ? far * 0.2 : 1)));
@@ -146,6 +154,10 @@ export class CityView {
 
   /** Ends the running transitions at once, for screenshots. */
   settle(): void {
+    if (this.arrival) {
+      this.arrival = 0;
+      this.home();
+    }
     this.daylight.snap();
     this.archipelago?.settle();
     // An update without damping drops the inertia left by the last gesture.
@@ -225,6 +237,39 @@ export class CityView {
       this.scene.add(this.houses);
       this.life.setCrowd(8 + houses);
     }
+    this.setAir(tiers, houses);
+  }
+
+  /** Smoke over one house in five and the tavern, the fountain, and dust where people build. */
+  private setAir(tiers: Tiers, houses: number): void {
+    const key = `${tiers.tavern}${tiers.market}${houses}${this.work?.id}`;
+    if (key === this.airs) return;
+    this.airs = key;
+    const sources: Source[] = [];
+    const site = this.slot(this.work?.id ?? null);
+    if (site) sources.push({ x: site.x, y: site.y, z: site.z, kind: "dust" });
+    const at = (id: string): Slot => SLOTS.find((s) => s.id === id)!;
+    if (tiers.market) {
+      const { x, y, z } = at("agora");
+      for (let i = 0; i < 3; i++) sources.push({ x, y: y + 1.5, z, kind: "water" });
+    }
+    if (tiers.tavern) {
+      const { x, y, z } = at("tavern");
+      sources.push({ x: x - 0.2, y: y + 1.9, z: z - 1.6, kind: "smoke" });
+    }
+    for (const spot of this.spots.slice(0, houses).filter((_, i) => i % 5 === 1))
+      sources.push({ x: spot.x, y: spot.y + 1.7, z: spot.z, kind: "smoke" });
+    this.puffs.set(sources);
+  }
+
+  /** The pirates' ship shows on the map while a raid is on its way. */
+  setRaid(at: number): void {
+    if (this.archipelago) this.archipelago.raidAt = at;
+  }
+
+  /** First sight of the city: the camera comes down from the open sea. */
+  arrive(): void {
+    this.arrival = 1;
   }
 
   /** Scaffolding around the building being worked on. */
@@ -233,6 +278,7 @@ export class CityView {
     if (this.work?.id === slot?.id) return;
     if (this.work) this.drop(this.work.root);
     this.work = null;
+    this.life.setSite(slot ?? null);
     if (!slot) return;
     const root = buildScaffold(slot.r);
     root.position.set(slot.x, slot.y, slot.z);
@@ -303,6 +349,8 @@ export class CityView {
   /** Draws a frame; `t` and `dt` in seconds, `now` in game time. */
   frame(t: number, dt: number, voyages: readonly Route[], now: number): void {
     this.adapt(dt);
+    wind.time.value = t;
+    flicker(t);
     if (this.frames++ % SHADOW_EVERY === 0) this.renderer.shadowMap.needsUpdate = true;
     if (this.atSea) {
       this.archipelago!.frame(this.renderer, voyages, now, t, dt);
@@ -310,6 +358,13 @@ export class CityView {
     }
     this.sea.time.value = t;
     this.life.update(t);
+    this.puffs.update(t);
+    if (this.arrival) {
+      this.arrival = Math.max(0, this.arrival - dt / 2.6);
+      const k = this.arrival ** 3;
+      const tall = this.camera.aspect < 0.9;
+      this.look(0, 1, (tall ? -9 : -7.5) + k * 10, (tall ? 112 : 90) + k * 36, 0.95 + k * 0.2, k * -0.5);
+    }
     this.daylight.update(dt);
     this.petals.update(dt);
     for (const [root, age] of this.rising) {

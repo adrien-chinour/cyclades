@@ -29,6 +29,7 @@ import { formatCode } from "../save/cloud.ts";
 import type { CloudDoc } from "../save/protocol.ts";
 import type { CloudStatus, CloudView } from "../save/sync.ts";
 import { amount, colonyText, rate, refusalText, RESOURCE_NAMES, span } from "./format.ts";
+import { motion, setMotion, type Motion } from "./motion.ts";
 import { play, setSound, soundOn } from "./sound.ts";
 
 export type Light = Hour | "auto";
@@ -275,15 +276,39 @@ function Dock({ state, actions }: Props) {
   );
 }
 
+const MOTIONS: readonly [Motion, string][] = [
+  ["full", "Toutes"],
+  ["soft", "La cité seulement"],
+  ["none", "Aucune"],
+];
+
 function Menu({ state, actions, openBackup }: Props & { openBackup: () => void }) {
   const [sure, setSure] = useState(false);
   const [sound, setLocal] = useState(soundOn());
+  const [move, setMove] = useState(motion());
   return (
     <div class="menu box">
       <label>
         Lumière
         <select value={state.light} onChange={(ev) => actions.setLight(ev.currentTarget.value as Light)}>
           {LIGHTS.map(([value, text]) => (
+            <option key={value} value={value}>
+              {text}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Animations
+        <select
+          value={move}
+          onChange={(ev) => {
+            const value = ev.currentTarget.value as Motion;
+            setMotion(value);
+            setMove(value);
+          }}
+        >
+          {MOTIONS.map(([value, text]) => (
             <option key={value} value={value}>
               {text}
             </option>
