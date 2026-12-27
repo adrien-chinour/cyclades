@@ -8,10 +8,11 @@ src/
   data/      contenu typé : bâtiments, emplacements, rues (city.ts), chiffres du jeu (balance.ts), relief (relief.ts),
              recherches (research.ts), îles et échanges (archipelago.ts)
   game/      simulation : état, économie, avance du temps, commandes, objectifs (goals.ts), joueur automatique (bot.ts)
-  save/      sauvegarde locale versionnée et migrations
+  save/      sauvegarde locale versionnée, migrations, sauvegarde en ligne (cloud.ts, sync.ts, protocol.ts)
   render/    Three.js : kit de construction, bâtiments, terrain, mer, végétation, vie, lumière, vue et caméra
   ui/        interface Preact et styles
   main.tsx   assemblage, entrées, boucle d'affichage
+server/      serveur Node sans dépendance : sert le jeu et l'API de sauvegarde (SQLite)
 scripts/essai/   captures et parcours joué dans un vrai navigateur (Playwright, Chrome de la machine)
 scripts/equilibrage.ts   parties entières jouées par le joueur automatique
 ```
@@ -35,6 +36,26 @@ le modifient que par des commandes.
 secondes et quand la page est masquée. Une sauvegarde illisible ou plus récente que le jeu est mise de côté sous
 `cyclades.save.illisible.<date>`, jamais effacée. Une horloge qui a reculé décale la partie au lieu de la geler. Un second
 onglet suit les écritures du premier.
+
+## Sauvegarde en ligne
+
+Reprise de Starfall : `server/` (Node 24, `node:sqlite`), sans compte. Un appareil reçoit un jeton, un code de liaison
+(8 signes, dix minutes, usage unique) et un code de secours permanent. Le serveur ne garde que des empreintes des codes,
+les 20 dernières versions de chaque cité et 14 copies quotidiennes de la base.
+
+- Une cité avance seule et de la même façon partout : seuls les **ordres du joueur** sont envoyés (`CloudSync.edited`).
+  Deux appareils ouverts sur la même cité restent d'accord ; un conflit suppose des ordres donnés des deux côtés sans
+  connexion, et c'est le joueur qui choisit.
+- La cité en ligne naît au premier ordre : un simple visiteur ne laisse rien.
+- Chaque écriture nomme la version dont elle part ; une version dépassée est refusée (409). `sent` permet de reconnaître
+  un envoi dont la réponse s'est perdue.
+- Une cité enregistrée par un jeu plus récent n'est jamais écrasée : le joueur est invité à recharger la page.
+- Le serveur de développement n'a pas d'API : le jeu utilise alors celle de production. Les essais la bloquent.
+
+## Déploiement
+
+`Dockerfile` : construction par Vite+, puis Node sur Alpine, port 3000, santé `/api/health`, données dans le volume
+`/data`. Coolify construit depuis GitHub ; rien ne se déploie au push. Production : <https://cyclades.chinour.fr>.
 
 ## Rendu
 

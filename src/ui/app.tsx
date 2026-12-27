@@ -22,6 +22,9 @@ import { GOALS } from "../game/goals.ts";
 import type { GameState } from "../game/state.ts";
 import type { Hour } from "../render/light.ts";
 import type { Portraits, Token } from "../render/portraits.ts";
+import { formatCode } from "../save/cloud.ts";
+import type { CloudDoc } from "../save/protocol.ts";
+import type { CloudStatus, CloudView } from "../save/sync.ts";
 import { amount, rate, refusalText, RESOURCE_NAMES, span } from "./format.ts";
 import { play, setSound, soundOn } from "./sound.ts";
 
@@ -50,6 +53,7 @@ export interface UiState {
   news: { id: number; text: string }[];
   /** The browser refused the last save. */
   unsaved: boolean;
+  cloud: CloudView;
 }
 
 export interface UiActions {
@@ -63,6 +67,11 @@ export interface UiActions {
   setLight: (light: Light) => void;
   select: (kind: BuildingKind | null) => void;
   chooseIsland: (island: IslandId | null) => void;
+  /** Asks for a code to continue on another device. */
+  cloudLink: () => void;
+  /** Takes the city of a code; returns what went wrong, or null. */
+  cloudClaim: (code: string) => Promise<string | null>;
+  cloudChoose: (keep: "local" | "remote") => void;
   closeAbsence: () => void;
   restart: () => void;
 }
@@ -118,7 +127,8 @@ export function App({ state, actions }: Props) {
         <IslandPanel key={island} id={island} state={state} e={e} actions={actions} />
       )}
       {screen === "research" && <Research state={state} e={e} actions={actions} />}
-      {state.absence && <Welcome absence={state.absence} actions={actions} />}
+      {state.absence && !state.cloud.conflict && <Welcome absence={state.absence} actions={actions} />}
+      {state.cloud.conflict && <Choice state={state} remote={state.cloud.conflict.doc} actions={actions} />}
     </>
   );
 }
@@ -207,6 +217,7 @@ const affordable = (game: GameState, branch: Branch, science: number): boolean =
 function Dock({ state, actions }: Props) {
   const { game, now, screen } = state;
   const [menu, setMenu] = useState(false);
+  const [backup, setBackup] = useState(false);
   const science = stockAt(game, "science", now);
   const waiting: Record<Screen, number> = {
     city: 0,
@@ -244,12 +255,22 @@ function Dock({ state, actions }: Props) {
         <Icon name="menu" />
         <span>Menu</span>
       </button>
-      {menu && <Menu state={state} actions={actions} />}
+      {menu && (
+        <Menu
+          state={state}
+          actions={actions}
+          openBackup={() => {
+            setMenu(false);
+            setBackup(true);
+          }}
+        />
+      )}
+      {backup && <Backup state={state} actions={actions} close={() => setBackup(false)} />}
     </nav>
   );
 }
 
-function Menu({ state, actions }: Props) {
+function Menu({ state, actions, openBackup }: Props & { openBackup: () => void }) {
   const [sure, setSure] = useState(false);
   const [sound, setLocal] = useState(soundOn());
   return (
@@ -276,9 +297,16 @@ function Menu({ state, actions }: Props) {
         />
         Sons
       </label>
+      <button type="button" class="plain" onClick={openBackup}>
+        Sauvegarde
+      </button>
       {sure ? (
         <>
-          <p>Ta cité actuelle sera effacée pour toujours.</p>
+          <p>
+            {state.cloud.recovery
+              ? `Ta cité actuelle quittera cet appareil. Seul son code de secours la rendra : ${formatCode(state.cloud.recovery)}`
+              : "Ta cité actuelle sera effacée pour toujours."}
+          </p>
           <button type="button" class="act" onClick={actions.restart}>
             Effacer et recommencer
           </button>
@@ -291,6 +319,121 @@ function Menu({ state, actions }: Props) {
           Nouvelle partie
         </button>
       )}
+    </div>
+  );
+}
+
+const CLOUD_TEXT: Record<CloudStatus, string> = {
+  none: "Ta cité sera enregistrée en ligne dès ton premier ordre.",
+  idle: "Ta cité est enregistrée en ligne.",
+  syncing: "Envoi en cours…",
+  offline: "Serveur injoignable. Ta cité est gardée ici, l’envoi reprendra tout seul.",
+  conflict: "Deux versions de ta cité existent : choisis celle à garder.",
+  outdated: "Ta cité vient d’une version plus récente du jeu : recharge la page.",
+};
+
+/** The online save: state, code for another device, recovery code, and the way back in. */
+function Backup({ state, actions, close }: Props & { close: () => void }) {
+  const { cloud, now } = state;
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [wait, setWait] = useState(false);
+  useEffect(() => document.querySelector<HTMLElement>(".backup .cross")?.focus(), []);
+  const link = cloud.link && cloud.link.expiresAt > now ? cloud.link : null;
+  const claim = async (ev: Event) => {
+    ev.preventDefault();
+    setWait(true);
+    const problem = await actions.cloudClaim(code);
+    setWait(false);
+    setError(problem);
+    if (!problem) close();
+  };
+  return (
+    <div
+      class="veil"
+      onKeyDown={(ev) => {
+        if (ev.key !== "Escape") return;
+        ev.stopPropagation();
+        close();
+      }}
+    >
+      <section class="backup box" role="dialog" aria-modal="true" aria-label="Sauvegarde">
+        <Title text="Sauvegarde" close={close} />
+        <div class="body">
+          <p role="status">{CLOUD_TEXT[cloud.status]}</p>
+          {(cloud.recovery || cloud.status !== "none") && (
+            <>
+              <h3>Continuer sur un autre appareil</h3>
+              {link ? (
+                <>
+                  <output class="code">{formatCode(link.code)}</output>
+                  <p>
+                    Saisis ce code sur l’autre appareil. Il sert une fois et expire dans {span(link.expiresAt - now)}.
+                  </p>
+                </>
+              ) : (
+                <button type="button" class="plain wide" onClick={actions.cloudLink}>
+                  Obtenir un code
+                </button>
+              )}
+            </>
+          )}
+          {cloud.recovery && (
+            <>
+              <h3>Code de secours</h3>
+              <output class="code small">{formatCode(cloud.recovery)}</output>
+              <p>Note-le : il rend ta cité si ce navigateur est vidé. Ne le donne à personne.</p>
+            </>
+          )}
+          <h3>J’ai un code</h3>
+          <form onSubmit={(ev) => void claim(ev)}>
+            <input
+              type="text"
+              value={code}
+              aria-label="Code"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck={false}
+              onInput={(ev) => setCode(ev.currentTarget.value)}
+            />
+            <button type="submit" class="act" disabled={wait || code.replace(/[^0-9a-z]/gi, "").length < 8}>
+              Reprendre
+            </button>
+          </form>
+          <p class={error ? "warn" : ""} role={error ? "alert" : undefined}>
+            {error ?? "La cité du code remplacera celle de cet appareil."}
+          </p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** Commands were given on two devices: the player keeps one of the two cities. */
+function Choice({ state, remote, actions }: Props & { remote: CloudDoc }) {
+  useEffect(() => document.querySelector<HTMLElement>(".choices .act")?.focus(), []);
+  const line = (s: GameState): string => `Palais niveau ${s.levels.palace}, ${s.population} habitants`;
+  return (
+    <div class="veil">
+      <section class="choices box" role="dialog" aria-modal="true" aria-label="Deux versions de ta cité">
+        <Title text="Deux versions de ta cité" />
+        <div class="body">
+          <p>Tu as joué sur deux appareils sans connexion entre eux. Laquelle veux-tu garder ?</p>
+          <button type="button" class="act wide" onClick={() => actions.cloudChoose("local")}>
+            <span>
+              Celle de cet appareil
+              <small>{line(state.game)}</small>
+            </span>
+          </button>
+          <button type="button" class="plain wide" onClick={() => actions.cloudChoose("remote")}>
+            <span>
+              Celle en ligne, vue il y a{" "}
+              {span(Math.max(60_000, Math.floor((state.now - remote.savedAt) / 60_000) * 60_000))}
+              <small>{line(remote.state as GameState)}</small>
+            </span>
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

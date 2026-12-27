@@ -1,0 +1,23 @@
+# Build: Vite+ produces the static game in dist/.
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+RUN npm install -g pnpm@12.30.1
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm build
+
+# Run: Node serves the game and the save API (server/, TypeScript run as is, no dependency).
+# Alpine brings wget, which the Coolify health check needs.
+FROM node:24-alpine
+WORKDIR /app
+ENV NODE_ENV=production PORT=3000 DB_PATH=/data/cyclades.db BACKUP_DIR=/data/backups STATIC_DIR=/app/dist
+COPY server ./server
+COPY src/save/protocol.ts ./src/save/protocol.ts
+COPY --from=build /app/dist ./dist
+RUN mkdir -p /data && chown node:node /data && rm -f server/*.test.ts server/tsconfig.json
+USER node
+VOLUME /data
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=3s CMD ["wget", "-qO", "/dev/null", "http://127.0.0.1:3000/api/health"]
+CMD ["node", "server/main.ts"]

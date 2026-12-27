@@ -9,4 +9,5 @@ Une PR par étape.
 4. **Archipel** : navires, marbre, cristal, soufre et commerce avec six îles, livrés avec l'étape 3 ; restent les
    colonies.
 5. **Conflits** : pirates, flotte, murailles, diplomatie simple ; batailles résolues automatiquement, avec rapport.
-6. **Mise en ligne** : sauvegarde en ligne, application installable, déploiement, merveille à bâtir comme but final.
+6. **Mise en ligne** : sauvegarde en ligne et déploiement, livrés ; restent l'application installable et la merveille à
+   bâtir comme but final.

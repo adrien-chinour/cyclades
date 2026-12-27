@@ -12,7 +12,8 @@ import type { Place } from "./render/archipelago.ts";
 import type { Hour } from "./render/light.ts";
 import { Portraits } from "./render/portraits.ts";
 import { CityView, type Tiers } from "./render/view.ts";
-import { load, newer, save, SAVE_KEY } from "./save/save.ts";
+import { load, newer, readDoc, save, SAVE_KEY, SAVE_VERSION } from "./save/save.ts";
+import { CloudSync } from "./save/sync.ts";
 import {
   App,
   AWAY,
@@ -95,10 +96,38 @@ function start(): UiState {
     absence: savedAt === null ? null : absence(saved, savedAt, game, now),
     news: [],
     unsaved: false,
+    cloud: { status: "none" },
   };
 }
 
 const state = start();
+const cloud = new CloudSync(
+  localStorage,
+  {
+    now: Date.now,
+    current() {
+      tick();
+      return { v: SAVE_VERSION, state: state.game };
+    },
+    adopt(doc) {
+      const now = Date.now();
+      const loaded = readDoc(doc, now);
+      if (!loaded) return false;
+      state.game = advance(loaded.state, now);
+      state.now = now;
+      state.absence = absence(loaded.state, loaded.savedAt ?? now, state.game, now);
+      store();
+      refresh();
+      return true;
+    },
+    changed() {
+      state.cloud = cloud.view;
+      refresh();
+    },
+  },
+  { lost: known === 0 },
+);
+state.cloud = cloud.view;
 let hovered: Slot | null = null;
 let hoveredPlace: Place | null = null;
 
@@ -124,8 +153,11 @@ function store(): void {
 /** Runs a command at the current time, saves and redraws. */
 function act(command: (game: GameState, now: number) => GameState): void {
   tick();
-  state.game = command(state.game, state.now);
+  const before = state.game;
+  state.game = command(before, state.now);
   store();
+  // A refused command leaves the city as it was: nothing to send.
+  if (state.game !== before) cloud.edited();
   refresh();
 }
 
@@ -222,6 +254,9 @@ const actions: UiActions = {
     go("city");
     choose(SLOTS.find((s) => s.kind === kind && kind !== null) ?? null);
   },
+  cloudLink: () => void cloud.link(),
+  cloudClaim: (code) => cloud.claim(code),
+  cloudChoose: (keep) => void cloud.choose(keep),
   closeAbsence() {
     state.absence = null;
     refresh();
@@ -229,6 +264,7 @@ const actions: UiActions = {
   restart() {
     state.selected = state.island = null;
     go("city");
+    cloud.forget();
     act((_, now) => newGame(now));
   },
 };
@@ -304,9 +340,19 @@ window.addEventListener("keydown", (e) => {
 });
 window.addEventListener("resize", () => view.resize());
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) store();
+  if (document.hidden) {
+    store();
+    void cloud.push();
+  } else void cloud.check();
 });
-window.addEventListener("pagehide", store);
+window.addEventListener("pagehide", () => {
+  store();
+  void cloud.push();
+});
+// Another device may be playing the same city.
+setInterval(() => {
+  if (!document.hidden) void cloud.check();
+}, 60_000);
 // Another tab of the game played: follow it, so the older state never overwrites the newer one.
 window.addEventListener("storage", (e) => {
   const loaded = e.key === SAVE_KEY ? newer(localStorage, known, Date.now()) : null;
@@ -347,4 +393,5 @@ window.cyclades = {
   go,
 };
 refresh();
+void cloud.check();
 requestAnimationFrame(loop);

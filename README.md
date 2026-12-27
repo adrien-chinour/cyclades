@@ -4,7 +4,7 @@ Jeu de gestion d'îles en solo, dans le navigateur, en 3D : on fonde une cité c
 et ressources, puis on s'étend dans l'archipel. Le jeu avance en temps réel, même fermé.
 
 **État** : jouable. Neuf bâtiments sur quinze niveaux, habitants à affecter, bonheur, seize découvertes, commerce par
-navires avec six îles, vingt objectifs, progression jeu fermé, sauvegarde dans le navigateur. À venir : colonies et
+navires avec six îles, vingt objectifs, progression jeu fermé, sauvegarde dans le navigateur et en ligne. À venir : colonies et
 conflits, voir [docs/feuille-de-route.md](docs/feuille-de-route.md).
 
 ## Lancer
@@ -18,6 +18,14 @@ vp build        # version statique dans dist/
 
 Souris : glisser pour se déplacer, molette pour zoomer, clic droit pour tourner, clic sur un bâtiment pour le choisir.
 Tactile : un doigt pour se déplacer, deux pour zoomer et tourner.
+
+## Serveur et mise en ligne
+
+`vp build && vp run serve` sert le jeu et la sauvegarde en ligne sur <http://127.0.0.1:3000>, base dans `data/`
+(`PORT`, `DB_PATH` et `BACKUP_DIR` pour changer). `scripts/essai/sauvegarde.ts` y fait partager une cité à deux navigateurs.
+
+Production : <https://cyclades.chinour.fr>, application Coolify `cyclades`. Déployer : `coolify deploy uuid <uuid>` (uuid par
+`coolify app list`), puis vérifier `/api/health`.
 
 ## Captures
 

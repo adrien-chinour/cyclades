@@ -47,10 +47,17 @@ function looksRight(value: unknown, model: unknown): boolean {
   return Object.entries(model).every(([key, m]) => looksRight((value as Record<string, unknown>)[key], m));
 }
 
-/** Reads a saved document. Null when it is damaged or comes from a newer game. */
-export function parse(text: string, now: number): Loaded | null {
+function parse(text: string, now: number): Loaded | null {
   try {
-    const doc = JSON.parse(text) as Doc;
+    return readDoc(JSON.parse(text) as Doc, now);
+  } catch {
+    return null;
+  }
+}
+
+/** Reads a saved document. Null when it is damaged or comes from a newer game. */
+export function readDoc(doc: Doc, now: number): Loaded | null {
+  try {
     if (!(doc.v <= SAVE_VERSION)) return null;
     let state = doc.state;
     for (let v = doc.v; v < SAVE_VERSION; v++) state = MIGRATIONS[v](state);

@@ -77,6 +77,8 @@ export async function open(
     },
     [SAVE_KEY, doc, opts.light ?? "matin"] as const,
   );
+  // Tests never write to the production server; the page's own server is theirs.
+  await context.route("https://cyclades.chinour.fr/**", (route) => route.abort());
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
@@ -95,9 +97,10 @@ export async function shot(page: Page, name: string, wait = 6000): Promise<void>
   console.log(path);
 }
 
-/** Closes the browser; fails if a page reported an error. */
-export async function finish(browser: Browser): Promise<void> {
+/** Closes the browser; fails if a page reported an error, other than the `expected` ones. */
+export async function finish(browser: Browser, expected?: RegExp): Promise<void> {
   await browser.close();
+  if (expected) errors.splice(0, errors.length, ...errors.filter((e) => !expected.test(e)));
   if (errors.length) {
     console.error(`Erreurs dans la page :\n${errors.join("\n")}`);
     process.exitCode = 1;
