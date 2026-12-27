@@ -1,0 +1,244 @@
+import * as THREE from "three";
+import { MapControls } from "three/addons/controls/MapControls.js";
+import { clamp } from "../core/math.ts";
+import { SHOWCASE, SLOTS, type BuildingKind, type Slot, type Tier } from "../data/city.ts";
+import { buildBuilding, house } from "./buildings.ts";
+import { C, dispose, Model } from "./kit.ts";
+import { buildLife, MILLS, type Life } from "./life.ts";
+import { Daylight, type Hour } from "./light.ts";
+import { buildNature } from "./nature.ts";
+import { buildFarIslands, buildSea, type Sea } from "./sea.ts";
+import { houseSpots, type Ground, type Spot } from "./settle.ts";
+import { buildStreets, buildTerrain, groundProbe } from "./terrain.ts";
+
+export type Tiers = Record<BuildingKind, Tier>;
+
+const MAX_HOUSES = SHOWCASE.cite.houses;
+
+/** The city in 3D: owns the renderer, the camera and the scene. Reads the state it is given, never changes it. */
+export class CityView {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(30, 1, 2, 1100);
+  private readonly controls: MapControls;
+  private readonly daylight: Daylight;
+  private readonly sea: Sea;
+  private readonly life: Life;
+  private readonly ground: Ground;
+  private readonly spots: Spot[];
+  private readonly buildings = new Map<string, { tier: Tier; root: THREE.Group }>();
+  private readonly hits: THREE.Mesh[] = [];
+  private readonly ring: THREE.Mesh;
+  private houses: THREE.Group | null = null;
+  private houseCount = -1;
+  /** Where the camera is gliding to, if it is. */
+  private glide: THREE.Vector3 | null = null;
+  /** Buildings that just changed, growing from the ground. */
+  private readonly rising = new Map<THREE.Object3D, number>();
+
+  constructor(canvas: HTMLCanvasElement, touch: boolean) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, touch ? 1.75 : 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.18;
+
+    const terrain = buildTerrain();
+    this.ground = groundProbe(terrain);
+    this.spots = houseSpots(this.ground, MAX_HOUSES);
+    this.sea = buildSea();
+    this.life = buildLife(this.ground);
+    const taken = [...this.spots, ...MILLS.map((m) => ({ ...m, y: 0 }))];
+    this.scene.add(
+      terrain,
+      buildStreets(this.ground),
+      buildNature(this.ground, taken),
+      this.sea.mesh,
+      buildFarIslands(),
+      this.life.group,
+    );
+    this.daylight = new Daylight(this.scene, touch ? 2048 : 4096);
+
+    for (const slot of SLOTS) {
+      const hit = new THREE.Mesh(
+        new THREE.CylinderGeometry(slot.r, slot.r, 4.5, 12),
+        new THREE.MeshBasicMaterial({ visible: false }),
+      );
+      hit.position.set(slot.x, slot.y + 2, slot.z);
+      hit.userData.slot = slot;
+      this.hits.push(hit);
+      this.scene.add(hit);
+    }
+    this.ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.028, 6, 56).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffd166, toneMapped: false }),
+    );
+    this.ring.visible = false;
+    this.scene.add(this.ring);
+
+    this.controls = new MapControls(this.camera, canvas);
+    Object.assign(this.controls, {
+      enableDamping: true,
+      dampingFactor: 0.08,
+      minDistance: 24,
+      maxDistance: 150,
+      minPolarAngle: 0.5,
+      maxPolarAngle: 1.25,
+      minAzimuthAngle: -1.1,
+      maxAzimuthAngle: 1.1,
+      zoomToCursor: true,
+    });
+    this.controls.addEventListener("start", () => {
+      this.glide = null;
+    });
+    this.resize();
+    this.home();
+  }
+
+  /** Default framing: the bay in front, the acropolis at the back, whatever the screen shape. */
+  home(): void {
+    const tall = this.camera.aspect < 0.9;
+    this.look(0, 1, tall ? -3 : -7.5, tall ? 112 : 90, 0.95);
+  }
+
+  /** Points the camera at the ground (x, z) from `distance`. */
+  look(x: number, y: number, z: number, distance: number, polar = 0.98, azimuth = 0): void {
+    this.controls.target.set(x, y, z);
+    this.camera.position.setFromSphericalCoords(distance, polar, azimuth).add(this.controls.target);
+    this.controls.update();
+  }
+
+  /** Glides to a slot, kept in the upper half of a tall screen where the panel does not cover it. */
+  focus(slot: Slot): void {
+    this.glide = new THREE.Vector3(slot.x, slot.y, slot.z + (this.camera.aspect < 0.9 ? 9 : 1));
+  }
+
+  /** Ends the running transitions at once, for screenshots. */
+  settle(): void {
+    this.daylight.snap();
+    if (this.glide) {
+      this.camera.position.add(this.glide).sub(this.controls.target);
+      this.controls.target.copy(this.glide);
+      this.glide = null;
+    }
+  }
+
+  resize(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setHour(hour: Hour): void {
+    this.daylight.set(hour);
+  }
+
+  /** Rebuilds only what differs from the last call. */
+  setCity(tiers: Tiers, houses: number): void {
+    const first = this.buildings.size === 0;
+    for (const slot of SLOTS) {
+      const tier = slot.kind ? tiers[slot.kind] : 0;
+      const old = this.buildings.get(slot.id);
+      if (old?.tier === tier) continue;
+      if (old) this.drop(old.root);
+      const root = buildBuilding(slot.kind, tier, slot.r);
+      root.position.set(slot.x, slot.y, slot.z);
+      root.rotation.y = slot.turn;
+      this.scene.add(root);
+      this.buildings.set(slot.id, { tier, root });
+      if (!first) this.rising.set(root, 0);
+    }
+    if (houses !== this.houseCount) {
+      if (this.houses) this.drop(this.houses);
+      this.houses = buildHouses(this.ground, this.spots.slice(0, houses));
+      this.houseCount = houses;
+      this.scene.add(this.houses);
+      this.life.setCrowd(8 + houses);
+    }
+  }
+
+  private drop(root: THREE.Group): void {
+    this.scene.remove(root);
+    this.rising.delete(root);
+    dispose(root);
+  }
+
+  /** Slot under a screen point, or null. */
+  pick(px: number, py: number): Slot | null {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(
+      new THREE.Vector2((px / window.innerWidth) * 2 - 1, 1 - (py / window.innerHeight) * 2),
+      this.camera,
+    );
+    const hit = ray.intersectObjects(this.hits, false)[0];
+    return hit ? (hit.object.userData.slot as Slot) : null;
+  }
+
+  slot(id: string | null): Slot | null {
+    return SLOTS.find((s) => s.id === id) ?? null;
+  }
+
+  highlight(slot: Slot | null): void {
+    this.ring.visible = slot !== null;
+    if (!slot) return;
+    this.ring.position.set(slot.x, slot.y + 0.12, slot.z);
+    this.ring.scale.set(slot.r, 1.6, slot.r);
+  }
+
+  /** Screen position of the label above a slot, in CSS pixels. */
+  anchor(slot: Slot): { x: number; y: number } {
+    const p = new THREE.Vector3(slot.x, slot.y + 5.4, slot.z).project(this.camera);
+    return { x: ((p.x + 1) / 2) * window.innerWidth, y: ((1 - p.y) / 2) * window.innerHeight };
+  }
+
+  /** Draws a frame; `t` and `dt` in seconds. */
+  frame(t: number, dt: number): void {
+    this.sea.time.value = t;
+    this.life.update(t);
+    this.daylight.update(dt);
+    for (const [root, age] of this.rising) {
+      const k = clamp(age + dt / 0.55, 0, 1);
+      // Small overshoot, like a piece set down on the model.
+      root.scale.y = k === 1 ? 1 : 1 - (1 - k) ** 3 + Math.sin(k * Math.PI) * 0.12;
+      if (k === 1) this.rising.delete(root);
+      else this.rising.set(root, k);
+    }
+    const target = this.controls.target;
+    if (this.glide) {
+      const move = this.glide
+        .clone()
+        .sub(target)
+        .multiplyScalar(1 - Math.exp(-dt * 5));
+      target.add(move);
+      this.camera.position.add(move);
+      if (move.length() < 0.002) this.glide = null;
+    }
+
+    target.set(clamp(target.x, -40, 40), clamp(target.y, 0, 12), clamp(target.z, -40, 24));
+    this.controls.update(dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  get stats(): { calls: number; triangles: number } {
+    const { calls, triangles } = this.renderer.info.render;
+    return { calls, triangles };
+  }
+}
+
+function buildHouses(ground: Ground, spots: Spot[]): THREE.Group {
+  const m = new Model(60);
+  for (const [i, s] of spots.entries()) {
+    const w = 1.75 + m.rng() * 0.7;
+    const d = 1.55 + m.rng() * 0.45;
+    const low = Math.min(...[-1, 1].flatMap((a) => [-1, 1].map((b) => ground(s.x + a, s.z + b))));
+    const top = Math.max(low + 0.15, s.y + 0.1);
+    m.group({ at: [s.x, top, s.z], rot: [0, s.turn, 0] }, () => {
+      m.box(w + 0.35, top - low + 0.6, d + 0.45, C.stone, [0, low - top - 0.6, 0]);
+      house(m, w, d, 1.25 + m.rng() * 0.3, i % 3 === 0 ? 2 : 1, i % 5 < 2);
+    });
+  }
+  return m.build();
+}
