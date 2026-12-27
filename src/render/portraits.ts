@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import type { Resource } from "../data/balance.ts";
 import type { BuildingKind, Tier } from "../data/city.ts";
+import type { Unit } from "../data/war.ts";
 import { buildBuilding } from "./buildings.ts";
 import { C, dispose, Model } from "./kit.ts";
 
-export type Token = Resource | "people" | "joy";
+export type Token = Resource | Unit | "people" | "joy";
 
 const TOKENS: Record<Token, (m: Model) => void> = {
   wood(m) {
@@ -84,6 +85,39 @@ const TOKENS: Record<Token, (m: Model) => void> = {
       [0.02, 0.85, 0.05, 0.46],
     ])
       m.add(new THREE.DodecahedronGeometry(r), y > 0.5 ? 0xf6df4c : 0xe2bf2c, { at: [x, y, z], rot: [x * 3, y, z] });
+  },
+  hoplite(m) {
+    m.beam([-0.85, 0, -0.1], [0.75, 2, -0.1], 0.1, C.wood);
+    m.add(new THREE.ConeGeometry(0.14, 0.42, 6), 0xd8dde0, { at: [0.88, 2.16, -0.1], rot: [0, 0, -0.67] });
+    m.group({ at: [0, 0.95, 0.2], rot: [Math.PI / 2, 0, 0] }, () => {
+      m.add(new THREE.CylinderGeometry(0.82, 0.82, 0.12, 20), 0xd39a35);
+      m.add(new THREE.CylinderGeometry(0.66, 0.66, 0.18, 20), C.crimson);
+      m.add(new THREE.CylinderGeometry(0.22, 0.22, 0.26, 12), 0xf0bb45);
+    });
+  },
+  archer(m) {
+    m.group({ rot: [0, 0, -0.5] }, () => {
+      m.add(new THREE.TorusGeometry(0.95, 0.09, 6, 16, Math.PI), C.wood, {
+        at: [0, 0.95, 0],
+        rot: [0, 0, -Math.PI / 2],
+      });
+      m.beam([0, 0, 0], [0, 1.9, 0], 0.035, C.lime);
+      m.beam([-0.6, 0.95, 0.05], [1.15, 0.95, 0.05], 0.08, C.plank);
+      m.add(new THREE.ConeGeometry(0.15, 0.36, 6), 0xd8dde0, { at: [1.25, 0.95, 0.05], rot: [0, 0, -Math.PI / 2] });
+      for (const y of [0.87, 1.03]) m.box(0.34, 0.1, 0.05, C.crimson, [-0.5, y - 0.05, 0.05]);
+    });
+  },
+  trireme(m) {
+    for (let i = 0; i < 9; i++) {
+      const u = (i / 8) * 2 - 1;
+      const lift = Math.abs(u) ** 3 * 0.35;
+      m.box(0.3, 0.34, 0.6 * (1 - u * u) + 0.16, C.wood, [u * 1.1, lift + 0.2, 0]);
+      m.box(0.3, 0.1, 0.6 * (1 - u * u) + 0.24, C.crimson, [u * 1.1, lift + 0.54, 0]);
+    }
+    m.beam([0, 0.5, 0], [0, 2.1, 0], 0.09, C.woodDark);
+    m.box(1.3, 1, 0.08, C.sail, [0, 1, 0.1]);
+    m.box(1.3, 0.24, 0.1, C.crimson, [0, 1.38, 0.1]);
+    for (let i = 0; i < 5; i++) m.beam([-0.7 + i * 0.35, 0.45, 0.35], [-0.85 + i * 0.35, 0.02, 0.85], 0.06, C.plank);
   },
   people(m) {
     m.cyl(0.62, 0.3, 1.05, C.lime, [0, 0, 0], 10);

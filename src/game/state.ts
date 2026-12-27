@@ -1,7 +1,8 @@
-import type { IslandId } from "../data/archipelago.ts";
+import { ISLAND_IDS, type IslandId } from "../data/archipelago.ts";
 import type { Cost, Job, Resource } from "../data/balance.ts";
 import type { BuildingKind } from "../data/city.ts";
 import type { Branch } from "../data/research.ts";
+import { NO_ARMY, type Army, type Unit } from "../data/war.ts";
 
 export interface Site {
   kind: BuildingKind;
@@ -19,6 +20,45 @@ export interface Voyage {
   returns: number;
   resource: Resource;
   amount: number;
+}
+
+export interface Colony {
+  /** 0: no colony. */
+  level: number;
+  /** When the next level is ready, or 0. */
+  ends: number;
+}
+
+export interface Batch {
+  unit: Unit;
+  count: number;
+  starts: number;
+  ends: number;
+}
+
+/** Our ships on their way to the pirates' lair, or back. */
+export interface Expedition {
+  army: Army;
+  level: number;
+  leaves: number;
+  strikes: number;
+  returns: number;
+  /** Known once the battle is over. */
+  fought: boolean;
+  loot: Cost;
+}
+
+export interface Report {
+  at: number;
+  kind: "raid" | "lair";
+  level: number;
+  won: boolean;
+  /** Land forces that met. */
+  ours: number;
+  theirs: number;
+  lost: Army;
+  /** What we gained, or what the pirates took. */
+  goods: Cost;
 }
 
 /**
@@ -47,6 +87,22 @@ export interface GameState {
   trips: Record<IslandId, number>;
   /** Objectives already rewarded. */
   goals: number;
+  colonies: Record<IslandId, Colony>;
+  /** Units at home. */
+  army: Army;
+  /** One batch at most per building. */
+  training: Batch[];
+  expedition: Expedition | null;
+  /** Next raid, or 0: the pirates only come back after an order, so a long absence costs one raid at most. */
+  raidAt: number;
+  raidLevel: number;
+  /** Raids pushed back, and strength of the pirates' next lair. */
+  repelled: number;
+  lair: number;
+  /** Battles fought: the seed of their luck. */
+  battles: number;
+  /** Newest first. */
+  reports: Report[];
 }
 
 export function newGame(now: number): GameState {
@@ -71,9 +127,19 @@ export function newGame(now: number): GameState {
     },
     queue: [],
     siteEnds: 0,
-    research: { economy: 0, city: 0, knowledge: 0, sea: 0 },
+    research: { economy: 0, city: 0, knowledge: 0, sea: 0, war: 0 },
     voyages: [],
     trips: { syros: 0, delos: 0, naxos: 0, milos: 0, thera: 0, kea: 0 },
     goals: 0,
+    colonies: Object.fromEntries(ISLAND_IDS.map((id) => [id, { level: 0, ends: 0 }])) as Record<IslandId, Colony>,
+    army: { ...NO_ARMY },
+    training: [],
+    expedition: null,
+    raidAt: 0,
+    raidLevel: 0,
+    repelled: 0,
+    lair: 1,
+    battles: 0,
+    reports: [],
   };
 }

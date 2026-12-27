@@ -1,4 +1,4 @@
-/** Research: four branches, each learnt in order, paid with science. */
+/** Research: five branches, each learnt in order, paid with science. */
 
 /** Multipliers start at 1 and additions at 0; each discovery adds its share. */
 export interface Perks {
@@ -19,6 +19,10 @@ export interface Perks {
   /** What the other islands give for our goods. */
   price: number;
   ships: number;
+  /** Strength of our soldiers and ships. */
+  power: number;
+  upkeep: number;
+  loot: number;
 }
 
 export const NO_PERKS: Perks = {
@@ -35,6 +39,9 @@ export const NO_PERKS: Perks = {
   hold: 1,
   price: 1,
   ships: 0,
+  power: 1,
+  upkeep: 1,
+  loot: 1,
 };
 
 export interface Tech {
@@ -84,6 +91,15 @@ export const BRANCHES = {
       { name: "Navire amiral", effect: "Un navire de plus, cales +40 %", perks: { ships: 1, hold: 0.4 } },
     ],
   },
+  war: {
+    name: "Art de la guerre",
+    techs: [
+      { name: "Phalange", effect: "Force de l’armée +15 %", perks: { power: 0.15 } },
+      { name: "Intendance", effect: "Soldes 30 % moins chères", perks: { upkeep: -0.3 } },
+      { name: "Parts de prise", effect: "Butin +30 %", perks: { loot: 0.3 } },
+      { name: "Stratèges", effect: "Force de l’armée +25 %", perks: { power: 0.25 } },
+    ],
+  },
 } as const satisfies Record<string, { name: string; techs: readonly Tech[] }>;
 
 export type Branch = keyof typeof BRANCHES;
@@ -96,7 +112,7 @@ const known = new Map<string, Perks>();
 
 /** Sum of the discoveries. Read many times per second, so each combination is computed once. */
 export function perksOf(research: Record<Branch, number>): Perks {
-  const key = `${research.economy}${research.city}${research.knowledge}${research.sea}`;
+  const key = `${research.economy}${research.city}${research.knowledge}${research.sea}${research.war}`;
   const cached = known.get(key);
   if (cached) return cached;
   const out = { ...NO_PERKS };

@@ -1,8 +1,16 @@
 import { RESOURCES, type Job, type Resource } from "../data/balance.ts";
 import { economy, HOUR, idleCitizens, stockAt, type Economy } from "./economy.ts";
 import type { GameState } from "./state.ts";
+import { assault, raid } from "./war.ts";
+import { ISLAND_IDS, type IslandId } from "../data/archipelago.ts";
+import { UNIT_IDS } from "../data/war.ts";
 
-type Event = { at: number; what: "built" | "citizen" | "empty" | "landed"; resource?: Resource };
+type Event = {
+  at: number;
+  what: "built" | "citizen" | "empty" | "landed" | "colony" | "trained" | "raid" | "assault" | "home";
+  resource?: Resource;
+  island?: IslandId;
+};
 
 function nextEvent(s: GameState, e: Economy): Event {
   let next: Event = { at: Infinity, what: "built" };
@@ -11,6 +19,14 @@ function nextEvent(s: GameState, e: Economy): Event {
   };
   if (s.queue.length) offer({ at: s.siteEnds, what: "built" });
   for (const voyage of s.voyages) offer({ at: voyage.returns, what: "landed" });
+  for (const island of ISLAND_IDS)
+    if (s.colonies[island].ends) offer({ at: s.colonies[island].ends, what: "colony", island });
+  for (const batch of s.training) offer({ at: batch.ends, what: "trained" });
+  if (s.raidAt) offer({ at: s.raidAt, what: "raid" });
+  if (s.expedition)
+    offer(
+      s.expedition.fought ? { at: s.expedition.returns, what: "home" } : { at: s.expedition.strikes, what: "assault" },
+    );
   for (const resource of ["wine", "gold"] as const)
     if (e.rates[resource] < 0)
       offer({ at: s.at + (s.stocks[resource] / -e.rates[resource]) * HOUR, what: "empty", resource });
@@ -58,6 +74,20 @@ function apply(s: GameState, event: Event, e: Economy): void {
     )[0];
     s.stocks[voyage.resource] += voyage.amount;
     s.trips[voyage.island]++;
+  } else if (event.what === "colony") {
+    s.colonies[event.island!].level++;
+    s.colonies[event.island!].ends = 0;
+  } else if (event.what === "trained") {
+    const i = s.training.findIndex((b) => b.ends === event.at);
+    const [batch] = s.training.splice(i, 1);
+    s.army[batch.unit] += batch.count;
+  } else if (event.what === "raid") raid(s, event.at, e.paid);
+  else if (event.what === "assault") assault(s, event.at, e.paid);
+  else if (event.what === "home") {
+    const { army, loot } = s.expedition!;
+    for (const unit of UNIT_IDS) s.army[unit] += army[unit];
+    for (const [resource, gain] of Object.entries(loot) as [Resource, number][]) s.stocks[resource] += gain;
+    s.expedition = null;
   } else {
     const site = s.queue.shift()!;
     s.levels[site.kind] = site.level;
@@ -85,10 +115,24 @@ export function advance(state: GameState, now: number): GameState {
 
 /** Moves the whole game in time, for a device clock that was wrong when it was saved. */
 export function shift(state: GameState, by: number): GameState {
+  const { expedition } = state;
+  const later = (t: number): number => (t ? t + by : 0);
   return {
     ...state,
     at: state.at + by,
     siteEnds: state.siteEnds + by,
     voyages: state.voyages.map((v) => ({ ...v, leaves: v.leaves + by, returns: v.returns + by })),
+    colonies: Object.fromEntries(
+      ISLAND_IDS.map((id) => [id, { level: state.colonies[id].level, ends: later(state.colonies[id].ends) }]),
+    ) as GameState["colonies"],
+    training: state.training.map((b) => ({ ...b, starts: b.starts + by, ends: b.ends + by })),
+    expedition: expedition && {
+      ...expedition,
+      leaves: expedition.leaves + by,
+      strikes: expedition.strikes + by,
+      returns: expedition.returns + by,
+    },
+    raidAt: later(state.raidAt),
+    reports: state.reports.map((r) => ({ ...r, at: r.at + by })),
   };
 }

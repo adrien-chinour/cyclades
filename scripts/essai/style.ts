@@ -3,7 +3,7 @@
  * is slow, so run a few scenes per process, in parallel.
  */
 import type {} from "../../src/main.tsx";
-import { build, sail } from "../../src/game/commands.ts";
+import { attack, build, sail } from "../../src/game/commands.ts";
 import type { Screen } from "../../src/ui/app.tsx";
 import { newGame, type GameState } from "../../src/game/state.ts";
 import { cityAt, finish, launch, open, shot } from "./kit.ts";
@@ -33,6 +33,50 @@ const trading = (): GameState => {
   const sent = sail(sail(cityAt(4, 110), "naxos", "wine", 300, now - 180_000), "syros", "wine", 80, now - 60_000);
   return sent;
 };
+/** Colonies, an army in training, pirates on their way and a few battles behind. */
+const war = (extra: Partial<GameState> = {}): GameState => {
+  const now = Date.now();
+  const s = cityAt(8, 260);
+  s.goals = 19;
+  s.stocks = { ...s.stocks, wood: 9000, wine: 4000, gold: 6000, sulphur: 900 };
+  s.colonies.syros = { level: 3, ends: now + 400_000 };
+  s.colonies.naxos = { level: 2, ends: 0 };
+  s.colonies.delos = { level: 1, ends: 0 };
+  s.trips = { ...s.trips, syros: 9, naxos: 7, delos: 3, milos: 3 };
+  s.workers = { wood: 70, wine: 60, science: 20 };
+  return {
+    ...s,
+    army: { hoplite: 24, archer: 18, trireme: 5 },
+    training: [{ unit: "trireme", count: 2, starts: now - 100_000, ends: now + 200_000 }],
+    raidAt: now + 2.2 * HOUR,
+    raidLevel: 4,
+    lair: 4,
+    battles: 2,
+    reports: [
+      {
+        at: now - 3 * HOUR,
+        kind: "raid",
+        level: 3,
+        won: false,
+        ours: 48,
+        theirs: 57,
+        lost: { hoplite: 4, archer: 1, trireme: 1 },
+        goods: { wood: 812, wine: 240, gold: 310 },
+      },
+      {
+        at: now - 9 * HOUR,
+        kind: "lair",
+        level: 3,
+        won: true,
+        ours: 122,
+        theirs: 68,
+        lost: { hoplite: 1, archer: 0, trireme: 0 },
+        goods: { gold: 338, marble: 63, crystal: 32 },
+      },
+    ],
+    ...extra,
+  };
+};
 const absent = (): GameState => {
   const then = Date.now() - 9 * HOUR;
   return build(cityAt(4, 90, { at: then }), "palace", then);
@@ -59,6 +103,26 @@ const SCENES: Record<string, Scene> = {
   archipel: { game: trading, screen: "archipelago" },
   "archipel-echange": { game: () => cityAt(4, 110), screen: "archipelago", click: ".island-name:text-is('Naxos')" },
   "archipel-nuit": { game: trading, screen: "archipelago", light: "nuit" },
+  armee: { game: war, screen: "army" },
+  "ville-pirates": { game: war, select: "barracks" },
+  colonies: {
+    game: () => attack(war(), { hoplite: 20, archer: 12, trireme: 4 }, Date.now() - 90_000),
+    screen: "archipelago",
+    click: ".island-name:text-is('Naxos · 2')",
+  },
+  "carte-guerre": {
+    game: () => attack(war(), { hoplite: 20, archer: 12, trireme: 4 }, Date.now() - 90_000),
+    screen: "archipelago",
+  },
+  "mobile-carte": { game: war, screen: "archipelago", mobile: true },
+  "colonies-nouvelle": { game: war, screen: "archipelago", click: ".island-name:text-is('Milos')" },
+  "retour-raid": {
+    game: () => war({ at: Date.now() - 5 * HOUR, raidAt: Date.now() - 2 * HOUR, reports: [] }),
+    away: 5 * HOUR,
+  },
+  "mobile-armee": { game: war, screen: "army", mobile: true },
+  "mobile-pirates": { game: war, mobile: true },
+  "mobile-colonie": { game: war, screen: "archipelago", mobile: true, click: ".island-name:text-is('Naxos · 2')" },
   recherche: { game: working, screen: "research" },
   "mobile-archipel": { game: trading, screen: "archipelago", mobile: true, click: ".island-name:text-is('Délos')" },
   "mobile-recherche": { game: working, screen: "research", mobile: true },

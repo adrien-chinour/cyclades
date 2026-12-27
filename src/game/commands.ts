@@ -3,22 +3,34 @@ import {
   costOf,
   JOBS,
   MAX_LEVEL,
+  MIN_POPULATION,
   QUEUE_SIZE,
-  SPECS,
   type Cost,
   type Job,
   type Resource,
 } from "../data/balance.ts";
-import { FIRST_PRICE, FRIENDSHIP, holdSize, ISLANDS, shipCount, WORTH, type IslandId } from "../data/archipelago.ts";
+import {
+  FIRST_PRICE,
+  FRIENDSHIP,
+  holdSize,
+  ISLAND_IDS,
+  ISLANDS,
+  shipCount,
+  WORTH,
+  type IslandId,
+} from "../data/archipelago.ts";
+import { COLONY_MAX, COLONY_TRIPS, colonyCost, colonySlots, colonyTime, SETTLERS } from "../data/colonies.ts";
+import { garrison, LAIR_MINUTES, NO_ARMY, SEATS, trainingSpeed, UNITS, type Army, type Unit } from "../data/war.ts";
 import type { BuildingKind } from "../data/city.ts";
 import { BRANCHES, perksOf, TECH_COST, type Branch } from "../data/research.ts";
 import { clamp } from "../core/math.ts";
 import { advance, settle, steer } from "./advance.ts";
 import { capOf, economy, idleCitizens, stockAt } from "./economy.ts";
 import { GOALS } from "./goals.ts";
+import { wakePirates } from "./war.ts";
 import type { GameState } from "./state.ts";
 
-export type Refusal = "later" | "max" | "queue" | "palace" | "warehouse" | "cost";
+export type Refusal = "max" | "queue" | "palace" | "warehouse" | "cost";
 
 export interface Offer {
   level: number;
@@ -46,8 +58,7 @@ export function offer(s: GameState, kind: BuildingKind, now: number): Offer {
     if (price > capOf(s, resource)) tooBig = true;
   }
   let refusal: Refusal | null = null;
-  if (!SPECS[kind].ready) refusal = "later";
-  else if (level > MAX_LEVEL) refusal = "max";
+  if (level > MAX_LEVEL) refusal = "max";
   else if (kind !== "palace" && level > s.levels.palace) refusal = "palace";
   else if (s.queue.length >= QUEUE_SIZE + perks.sites) refusal = "queue";
   else if (tooBig) refusal = "warehouse";
@@ -60,6 +71,7 @@ function command(state: GameState, now: number, change: (s: GameState) => void):
   const s = structuredClone(advance(state, now));
   settle(s, now);
   change(s);
+  wakePirates(s, now);
   steer(s);
   return s;
 }
@@ -161,5 +173,138 @@ export function claim(state: GameState, now: number): GameState {
   return command(ready, now, (s) => {
     for (const [resource, gift] of Object.entries(goal.reward) as [Resource, number][]) s.stocks[resource] += gift;
     s.goals++;
+  });
+}
+
+const pay = (s: GameState, cost: Cost, times = 1): void => {
+  for (const [resource, price] of Object.entries(cost) as [Resource, number][]) s.stocks[resource] -= price * times;
+};
+
+/** What the stocks lack to pay `cost`. */
+function lacks(s: GameState, cost: Cost, now: number): Cost {
+  const e = economy(s);
+  const out: Cost = {};
+  for (const [resource, price] of Object.entries(cost) as [Resource, number][]) {
+    const lack = price - stockAt(s, resource, now, e);
+    if (lack > 0) out[resource] = lack;
+  }
+  return out;
+}
+
+/** Citizens free to leave the city. */
+export const volunteers = (s: GameState): number =>
+  Math.max(0, Math.min(idleCitizens(s), s.population - MIN_POPULATION));
+
+export interface ColonyOffer {
+  level: number;
+  cost: Cost;
+  /** Seconds. */
+  time: number;
+  refusal: "max" | "busy" | "harbor" | "trips" | "palace" | "warehouse" | "citizens" | "cost" | null;
+  missing: Cost;
+}
+
+/** Foundation or next level of a colony. */
+export function colonyOffer(s: GameState, id: IslandId, now: number): ColonyOffer {
+  const colony = s.colonies[id];
+  const level = colony.level + 1;
+  const cost = colonyCost(level);
+  const missing = lacks(s, cost, now);
+  // Foundations under way count: they take their place at once.
+  const taken = ISLAND_IDS.filter((k) => s.colonies[k].level || s.colonies[k].ends).length;
+  let refusal: ColonyOffer["refusal"] = null;
+  if (level > COLONY_MAX) refusal = "max";
+  else if (colony.ends) refusal = "busy";
+  else if (s.levels.harbor < ISLANDS[id].harbor) refusal = "harbor";
+  else if (level === 1 && s.trips[id] < COLONY_TRIPS) refusal = "trips";
+  else if (level === 1 && taken >= colonySlots(s.levels.palace)) refusal = "palace";
+  else if ((Object.entries(cost) as [Resource, number][]).some(([r, price]) => price > capOf(s, r)))
+    refusal = "warehouse";
+  else if (Object.keys(missing).length) refusal = "cost";
+  else if (level === 1 && volunteers(s) < SETTLERS) refusal = "citizens";
+  return { level, cost, time: colonyTime(level), refusal, missing };
+}
+
+export function settleColony(state: GameState, id: IslandId, now: number): GameState {
+  const ready = advance(state, now);
+  const { level, cost, time, refusal } = colonyOffer(ready, id, now);
+  if (refusal) return ready;
+  return command(ready, now, (s) => {
+    pay(s, cost);
+    if (level === 1) s.population -= SETTLERS;
+    s.colonies[id].ends = now + time * 1000;
+  });
+}
+
+export interface Drill {
+  /** Most units that can start now. */
+  most: number;
+  /** Milliseconds for one. */
+  time: number;
+  /** Units that can still be housed. */
+  room: number;
+  refusal: "building" | "busy" | "full" | "citizens" | "cost" | null;
+}
+
+export function drill(s: GameState, unit: Unit, now: number): Drill {
+  const { building, cost, crew, time } = UNITS[unit];
+  const level = s.levels[building];
+  const same = (Object.keys(UNITS) as Unit[]).filter((u) => UNITS[u].building === building);
+  const busy = s.training.some((b) => same.includes(b.unit));
+  const kept = same.reduce((sum, u) => sum + s.army[u] + (s.expedition?.army[u] ?? 0), 0);
+  const training = s.training.reduce((sum, b) => sum + (same.includes(b.unit) ? b.count : 0), 0);
+  const room = Math.max(0, garrison(building, level) - kept - training);
+  const e = economy(s);
+  const affordable = Math.min(
+    ...(Object.entries(cost) as [Resource, number][]).map(([r, price]) => Math.floor(stockAt(s, r, now, e) / price)),
+  );
+  const crews = Math.floor(volunteers(s) / crew);
+  const most = level && !busy ? Math.min(room, affordable, crews) : 0;
+  let refusal: Drill["refusal"] = null;
+  if (!level) refusal = "building";
+  else if (busy) refusal = "busy";
+  else if (!room) refusal = "full";
+  else if (!affordable) refusal = "cost";
+  else if (!crews) refusal = "citizens";
+  return { most, time: Math.round((time * 1000) / trainingSpeed(level)), room, refusal };
+}
+
+export function train(state: GameState, unit: Unit, count: number, now: number): GameState {
+  const ready = advance(state, now);
+  const { most, time } = drill(ready, unit, now);
+  const n = clamp(Math.floor(count), 0, most);
+  if (!n) return ready;
+  return command(ready, now, (s) => {
+    pay(s, UNITS[unit].cost, n);
+    s.population -= UNITS[unit].crew * n;
+    s.training.push({ unit, count: n, starts: now, ends: now + time * n });
+  });
+}
+
+/** The part of `wanted` that can board: what is at home, within the seats of its triremes. */
+export function boarding(s: GameState, wanted: Army): Army {
+  const trireme = clamp(Math.floor(wanted.trireme), 0, s.army.trireme);
+  const hoplite = clamp(Math.floor(wanted.hoplite), 0, Math.min(s.army.hoplite, trireme * SEATS));
+  const archer = clamp(Math.floor(wanted.archer), 0, Math.min(s.army.archer, trireme * SEATS - hoplite));
+  return { hoplite, archer, trireme };
+}
+
+/** Sends an army to the pirates' lair. One expedition at a time. */
+export function attack(state: GameState, wanted: Army, now: number): GameState {
+  const ready = advance(state, now);
+  const army = { ...NO_ARMY, ...boarding(ready, wanted) };
+  if (ready.expedition || !army.trireme || army.hoplite + army.archer === 0) return ready;
+  const way = Math.round(LAIR_MINUTES * 60_000 * perksOf(ready.research).sailTime);
+  return command(ready, now, (s) => {
+    for (const unit of Object.keys(army) as Unit[]) s.army[unit] -= army[unit];
+    s.expedition = {
+      army,
+      level: s.lair,
+      leaves: now,
+      strikes: now + way,
+      returns: now + 2 * way,
+      fought: false,
+      loot: {},
+    };
   });
 }

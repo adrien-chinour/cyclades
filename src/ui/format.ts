@@ -1,6 +1,7 @@
 import { ISLAND_IDS, ISLANDS } from "../data/archipelago.ts";
 import type { Resource } from "../data/balance.ts";
-import type { Offer } from "../game/commands.ts";
+import { COLONY_TRIPS, SETTLERS } from "../data/colonies.ts";
+import type { ColonyOffer, Drill, Offer } from "../game/commands.ts";
 import { HOUR } from "../game/economy.ts";
 
 export const RESOURCE_NAMES: Record<Resource, string> = {
@@ -54,8 +55,6 @@ export function refusalText(offer: Offer, rates: Record<Resource, number>): stri
   switch (offer.refusal) {
     case null:
       return null;
-    case "later":
-      return "Ce bâtiment arrivera avec les combats.";
     case "max":
       return "Niveau maximal atteint.";
     case "queue":
@@ -64,19 +63,53 @@ export function refusalText(offer: Offer, rates: Record<Resource, number>): stri
       return `Améliore d’abord le palais au niveau ${offer.level}.`;
     case "warehouse":
       return "Trop cher pour tes réserves : agrandis l’entrepôt.";
-    case "cost": {
-      let wait = 0;
-      for (const [r, lack] of Object.entries(offer.missing) as [Resource, number][])
-        wait = Math.max(wait, rates[r] > 0 ? (lack / rates[r]) * HOUR : Infinity);
-      if (Number.isFinite(wait)) return `Assez de ressources dans ${span(wait)}.`;
-      const dry = (Object.keys(offer.missing) as Resource[]).filter((r) => rates[r] <= 0);
-      const some = list.format(dry.map((r) => SOME[r]));
-      const seller = ISLAND_IDS.find(
-        (id) => dry.includes(ISLANDS[id].sells) && !["wood", "gold"].includes(ISLANDS[id].sells),
-      );
-      return seller
-        ? `Il manque ${some} : envoie un navire à ${ISLANDS[seller].name}.`
-        : `Il manque ${some} : ta cité n’en gagne pas.`;
-    }
+    case "cost":
+      return shortText(offer.missing, rates);
   }
 }
+
+/** What to do about missing goods: wait, or fetch them. */
+function shortText(missing: Partial<Record<Resource, number>>, rates: Record<Resource, number>): string {
+  let wait = 0;
+  for (const [r, lack] of Object.entries(missing) as [Resource, number][])
+    wait = Math.max(wait, rates[r] > 0 ? (lack / rates[r]) * HOUR : Infinity);
+  if (Number.isFinite(wait)) return `Assez de ressources dans ${span(wait)}.`;
+  const dry = (Object.keys(missing) as Resource[]).filter((r) => rates[r] <= 0);
+  const some = list.format(dry.map((r) => SOME[r]));
+  const seller = ISLAND_IDS.find(
+    (id) => dry.includes(ISLANDS[id].sells) && !["wood", "gold"].includes(ISLANDS[id].sells),
+  );
+  return seller
+    ? `Il manque ${some} : envoie un navire à ${ISLANDS[seller].name}.`
+    : `Il manque ${some} : ta cité n’en gagne pas.`;
+}
+
+/** Why a colony cannot be founded or grow, or null. The busy case has its own display. */
+export function colonyText(offer: ColonyOffer, rates: Record<Resource, number>, trips: number): string | null {
+  switch (offer.refusal) {
+    case "max":
+      return "La colonie est au niveau maximal.";
+    case "trips": {
+      const left = COLONY_TRIPS - trips;
+      return `Encore ${left} voyage${left > 1 ? "s" : ""} et l’île acceptera tes colons.`;
+    }
+    case "palace":
+      return "Ton palais ne peut pas gouverner une colonie de plus : améliore-le.";
+    case "warehouse":
+      return "Trop cher pour tes réserves : agrandis l’entrepôt.";
+    case "citizens":
+      return `Il faut ${SETTLERS} habitants sans travail pour partir.`;
+    case "cost":
+      return shortText(offer.missing, rates);
+    default:
+      return null;
+  }
+}
+
+export const DRILL_TEXT: Record<NonNullable<Drill["refusal"]>, string> = {
+  building: "",
+  busy: "Une formation est déjà en cours.",
+  full: "Plus de place : améliore le bâtiment.",
+  citizens: "Il faut des habitants sans travail.",
+  cost: "Pas assez de ressources.",
+};

@@ -1,29 +1,22 @@
 import { render } from "preact";
 import { BUILDINGS, SLOTS, type BuildingKind, type Slot } from "./data/city.ts";
-import { ISLANDS } from "./data/archipelago.ts";
+import { ISLAND_IDS, ISLANDS } from "./data/archipelago.ts";
 import { RESOURCES, tierOf } from "./data/balance.ts";
 import { BRANCHES } from "./data/research.ts";
 import { advance } from "./game/advance.ts";
-import { assign, build, cancel, claim, learn, sail } from "./game/commands.ts";
+import { UNITS } from "./data/war.ts";
+import { assign, attack, build, cancel, claim, learn, sail, settleColony, train } from "./game/commands.ts";
 import { GOALS } from "./game/goals.ts";
 import { stockAt } from "./game/economy.ts";
 import { newGame, type GameState } from "./game/state.ts";
-import type { Place } from "./render/archipelago.ts";
+import type { Place, Route } from "./render/archipelago.ts";
 import type { Hour } from "./render/light.ts";
 import { Portraits } from "./render/portraits.ts";
 import { CityView, type Tiers } from "./render/view.ts";
 import { load, newer, readDoc, save, SAVE_KEY, SAVE_VERSION } from "./save/save.ts";
 import { CloudSync } from "./save/sync.ts";
-import {
-  App,
-  AWAY,
-  usePortraits,
-  type Absence,
-  type Light,
-  type Screen,
-  type UiActions,
-  type UiState,
-} from "./ui/app.tsx";
+import { App, AWAY, type Absence, type Light, type Screen, type UiActions, type UiState } from "./ui/app.tsx";
+import { usePortraits } from "./ui/parts.tsx";
 import { fly } from "./ui/flights.ts";
 import { IslandNames, Plaques } from "./ui/plaques.ts";
 import { play } from "./ui/sound.ts";
@@ -67,6 +60,11 @@ function absence(before: GameState, from: number, after: GameState, now: number)
   return {
     lasted: now - from,
     landed: before.voyages.filter((v) => v.returns <= now).length,
+    colonies: ISLAND_IDS.filter((id) => after.colonies[id].level > before.colonies[id].level).map((id) => [
+      id,
+      after.colonies[id].level,
+    ]),
+    reports: after.reports.filter((r) => r.at > from),
     citizens: after.population - before.population,
     built: (Object.keys(after.levels) as BuildingKind[])
       .filter((k) => after.levels[k] > before.levels[k])
@@ -139,6 +137,7 @@ function refresh(): void {
   const shown = hovered ?? state.selected;
   view.highlight(shown);
   plaques.refresh(game, now, shown?.id ?? null);
+  view.setColonies(ISLAND_IDS.filter((id) => game.colonies[id].level > 0));
   names.refresh(game, hoveredPlace ?? state.island);
   view.highlightIsland(hoveredPlace ?? state.island);
   render(<App state={state} actions={actions} />, ui);
@@ -167,7 +166,8 @@ function tick(): boolean {
   const before = state.game;
   state.game = advance(before, now);
   // Back from a sleeping tab: same message as after closing the page.
-  state.absence = absence(before, state.now, state.game, now) ?? state.absence;
+  const since = state.now;
+  state.absence = absence(before, since, state.game, now) ?? state.absence;
   state.now = now;
   if (!state.absence) {
     for (const v of before.voyages)
@@ -175,6 +175,22 @@ function tick(): boolean {
         play("done");
         tell(`Retour de ${ISLANDS[v.island].name} : +${amount(v.amount)} ${RESOURCE_NAMES[v.resource]}`);
       }
+    for (const id of ISLAND_IDS) {
+      const { level } = state.game.colonies[id];
+      if (level <= before.colonies[id].level) continue;
+      play("done");
+      tell(level === 1 ? `Colonie de ${ISLANDS[id].name} fondée` : `Colonie de ${ISLANDS[id].name}, niveau ${level}`);
+    }
+    for (const { unit, count, ends } of before.training)
+      if (ends <= now) {
+        play("done");
+        tell(`${count} ${(count > 1 ? UNITS[unit].plural : UNITS[unit].name).toLowerCase()} de plus`);
+      }
+    for (const r of state.game.reports.filter((r) => r.at > since)) {
+      play(r.won ? "done" : "cancel");
+      if (r.kind === "raid") tell(r.won ? "Raid repoussé !" : "Les pirates ont pillé la cité");
+      else tell(r.won ? `Repaire ${r.level} pris !` : "L’assaut du repaire a échoué");
+    }
     for (const kind of Object.keys(before.levels) as BuildingKind[])
       if (state.game.levels[kind] > before.levels[kind]) celebrate(kind, state.game.levels[kind]);
   }
@@ -235,6 +251,22 @@ const actions: UiActions = {
     play("build");
     fly(portraits, { [gives]: count }, view.islandAnchor("home"));
   },
+  settle(island) {
+    const { ends } = state.game.colonies[island];
+    act((game, now) => settleColony(game, island, now));
+    if (state.game.colonies[island].ends > ends) play("build");
+  },
+  train(unit, count) {
+    const batches = state.game.training.length;
+    act((game, now) => train(game, unit, count, now));
+    if (state.game.training.length > batches) play("build");
+  },
+  attack(army) {
+    act((game, now) => attack(game, army, now));
+    if (!state.game.expedition) return;
+    play("build");
+    go("archipelago");
+  },
   claim() {
     const goal = GOALS[state.game.goals];
     const card = document.querySelector(".goal .reward")?.getBoundingClientRect();
@@ -284,6 +316,7 @@ function go(screen: Screen): void {
 
 function chooseIsland(place: Place | null): void {
   if (place === "home") return go("city");
+  if (place === "lair") return go("army");
   state.island = place;
   hoveredPlace = null;
   view.focusIsland(place);
@@ -361,6 +394,12 @@ window.addEventListener("storage", (e) => {
   known = loaded.savedAt!;
 });
 
+/** Every ship at sea, ours and those of the expedition. */
+const routes = ({ voyages, expedition }: GameState): Route[] => [
+  ...voyages.map((v) => ({ to: v.island, leaves: v.leaves, returns: v.returns })),
+  ...(expedition ? [{ to: "lair" as const, leaves: expedition.leaves, returns: expedition.returns }] : []),
+];
+
 let last = 0;
 let clock = 20;
 let drawn = 0;
@@ -378,7 +417,7 @@ function loop(now: number): void {
     saved = now;
     store();
   }
-  view.frame(clock, dt, state.game.voyages, state.now);
+  view.frame(clock, dt, routes(state.game), state.now);
   if (state.screen === "city") plaques.place();
   names.place();
   requestAnimationFrame(loop);

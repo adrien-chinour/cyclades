@@ -34,11 +34,10 @@ export async function launch(): Promise<Browser> {
   });
 }
 
-/** A city with every playable building at `level`, and the citizens and stocks that go with it. */
+/** A city with every building at `level`, and the citizens and stocks that go with it. */
 export function cityAt(level: number, population: number, extra: Partial<GameState> = {}): GameState {
   const s = newGame(Date.now());
-  for (const kind of Object.keys(s.levels) as BuildingKind[])
-    if (!["shipyard", "barracks"].includes(kind)) s.levels[kind] = level;
+  for (const kind of Object.keys(s.levels) as BuildingKind[]) s.levels[kind] = level;
   const wine = Math.min(8 * level, Math.round(population * 0.25));
   return {
     ...s,
@@ -52,7 +51,7 @@ export function cityAt(level: number, population: number, extra: Partial<GameSta
       crystal: 12 * level,
       sulphur: 9 * level,
     },
-    research: { economy: 2, city: 1, knowledge: 1, sea: 1 },
+    research: { economy: 2, city: 1, knowledge: 1, sea: 1, war: 1 },
     goals: 11,
     workers: { wood: Math.round(population * 0.3), wine, science: Math.min(5 * level, Math.round(population * 0.1)) },
     ...extra,

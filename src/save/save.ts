@@ -1,9 +1,10 @@
 import { costOf, type Cost } from "../data/balance.ts";
 import { newGame, type GameState, type Site } from "../game/state.ts";
+import { WAR_GOALS } from "../game/goals.ts";
 import { shift } from "../game/advance.ts";
 
 export const SAVE_KEY = "cyclades.save";
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type Doc = { v: number; savedAt: number; state: unknown };
@@ -28,6 +29,29 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
       voyages,
       trips,
       goals,
+    };
+  },
+  // Colonies and war: a fifth branch, and five objectives inserted before the last ones.
+  2: (old) => {
+    const s = old as GameState;
+    const { colonies, army, training, expedition, raidAt, raidLevel, repelled, lair, battles, reports } = newGame(0);
+    return {
+      ...s,
+      research: {
+        ...s.research,
+        war: 0,
+      },
+      goals: s.goals > WAR_GOALS.at ? s.goals + WAR_GOALS.count : s.goals,
+      colonies,
+      army,
+      training,
+      expedition,
+      raidAt,
+      raidLevel,
+      repelled,
+      lair,
+      battles,
+      reports,
     };
   },
 };

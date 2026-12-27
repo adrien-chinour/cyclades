@@ -19,22 +19,20 @@ const COST_FROM: Partial<Record<Resource, number>> = { wine: 3, marble: 5, cryst
 
 interface Spec {
   cost: Cost;
-  /** False: announced, but not in the game yet. */
-  ready: boolean;
 }
 
 export const SPECS: Record<BuildingKind, Spec> = {
-  palace: { cost: { wood: 70, wine: 12, marble: 4 }, ready: true },
-  warehouse: { cost: { wood: 40 }, ready: true },
-  sawmill: { cost: { wood: 45 }, ready: true },
-  winepress: { cost: { wood: 50, sulphur: 2.5 }, ready: true },
-  tavern: { cost: { wood: 60 }, ready: true },
-  market: { cost: { wood: 55, wine: 8 }, ready: true },
-  temple: { cost: { wood: 65, wine: 10, gold: 20, marble: 4 }, ready: true },
-  academy: { cost: { wood: 60, wine: 10, gold: 25, crystal: 3 }, ready: true },
-  harbor: { cost: { wood: 70, gold: 15 }, ready: true },
-  shipyard: { cost: {}, ready: false },
-  barracks: { cost: {}, ready: false },
+  palace: { cost: { wood: 70, wine: 12, marble: 4 } },
+  warehouse: { cost: { wood: 40 } },
+  sawmill: { cost: { wood: 45 } },
+  winepress: { cost: { wood: 50, sulphur: 2.5 } },
+  tavern: { cost: { wood: 60 } },
+  market: { cost: { wood: 55, wine: 8 } },
+  temple: { cost: { wood: 65, wine: 10, gold: 20, marble: 4 } },
+  academy: { cost: { wood: 60, wine: 10, gold: 25, crystal: 3 } },
+  harbor: { cost: { wood: 70, gold: 15 } },
+  shipyard: { cost: { wood: 80, wine: 10, marble: 3 } },
+  barracks: { cost: { wood: 65, gold: 15, sulphur: 2 } },
 };
 
 /** Price of reaching `level`. */
