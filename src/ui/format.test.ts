@@ -27,7 +27,8 @@ describe("les nombres affichés", () => {
 
   it("disent où trouver ce qui manque", () => {
     const rates = { wood: 100, wine: 0, gold: 0, science: 0, marble: 0, crystal: 0, sulphur: 0 };
-    const text = (missing: object) => refusalText({ level: 5, cost: {}, time: 1, refusal: "cost", missing }, rates);
+    const text = (missing: object) =>
+      refusalText({ level: 5, palace: 5, cost: {}, time: 1, refusal: "cost", missing }, rates);
     expect(text({ wood: 50 })).toBe("Assez de ressources dans 30 min.");
     expect(text({ wood: 50, marble: 5 })).toBe("Il manque du marbre : envoie un navire à Naxos.");
     expect(text({ gold: 5 })).toBe("Il manque de l’or : ta cité n’en gagne pas.");

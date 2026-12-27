@@ -1,4 +1,5 @@
 import type { BuildingKind, Tier } from "./city.ts";
+import { isUnique, UNIQUE_FROM, UNIQUE_MAX } from "./unique.ts";
 
 /** Every number of the economy. Rates are per hour, durations in seconds (docs/game-design.md). */
 
@@ -33,19 +34,32 @@ export const SPECS: Record<BuildingKind, Spec> = {
   harbor: { cost: { wood: 70, gold: 15 } },
   shipyard: { cost: { wood: 80, wine: 10, marble: 3 } },
   barracks: { cost: { wood: 65, gold: 15, sulphur: 2 } },
+  lighthouse: { cost: { wood: 60, gold: 20, marble: 4 } },
+  theatre: { cost: { wood: 60, wine: 20, marble: 4 } },
+  gardens: { cost: { wood: 80, wine: 12, marble: 3 } },
+  oracle: { cost: { wood: 50, gold: 25, crystal: 4 } },
+  arsenal: { cost: { wood: 80, gold: 15, sulphur: 4 } },
+  exchange: { cost: { wood: 70, gold: 30, crystal: 2 } },
 };
+
+/** A unique building starts where the city stands when it opens: its first level is worth a tenth. */
+const rank = (kind: BuildingKind, level: number): number => (isUnique(kind) ? level + UNIQUE_FROM - 1 : level);
+export const maxLevel = (kind: BuildingKind): number => (isUnique(kind) ? UNIQUE_MAX : MAX_LEVEL);
+/** Palace level that allows `level`. */
+export const palaceFor = (kind: BuildingKind, level: number): number => rank(kind, level);
 
 /** Price of reaching `level`. */
 export function costOf(kind: BuildingKind, level: number): Cost {
+  const step = rank(kind, level);
   const out: Cost = {};
   for (const [resource, base] of Object.entries(SPECS[kind].cost) as [Resource, number][])
-    if (level >= (COST_FROM[resource] ?? 1)) out[resource] = Math.round(base * COST_GROWTH ** (level - 1));
+    if (step >= (COST_FROM[resource] ?? 1)) out[resource] = Math.round(base * COST_GROWTH ** (step - 1));
   return out;
 }
 
 /** Seconds of work to reach `level`. */
-export const buildTime = (level: number): number =>
-  Math.round(Math.min(LONGEST_BUILD, FIRST_BUILD * TIME_GROWTH ** (level - 1)));
+export const buildTime = (kind: BuildingKind, level: number): number =>
+  Math.round(Math.min(LONGEST_BUILD, FIRST_BUILD * TIME_GROWTH ** (rank(kind, level) - 1)));
 
 /** Largest stock of each good. Gold and science are not limited. */
 export const capacity = (warehouse: number): number => Math.round(300 * 1.6 ** warehouse);
@@ -74,4 +88,7 @@ export const HAPPINESS = { base: 60, perTavern: 8, perTemple: 4, perCitizen: -0.
 export const migration = (gap: number, max: number): number =>
   (60 * (Math.min(30, Math.abs(gap)) + 5) * (0.5 + max / 80)) / 5;
 
-export const tierOf = (level: number): Tier => (level === 0 ? 0 : level < 5 ? 1 : level < 10 ? 2 : 3);
+/** Levels at which a building changes its look. */
+export const looks = (kind: BuildingKind): readonly [number, number, number] =>
+  isUnique(kind) ? [1, 3, 5] : [1, 5, 10];
+export const tierOf = (kind: BuildingKind, level: number): Tier => looks(kind).filter((l) => level >= l).length as Tier;

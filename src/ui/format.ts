@@ -1,6 +1,7 @@
 import { ISLAND_IDS, ISLANDS } from "../data/archipelago.ts";
 import type { Resource } from "../data/balance.ts";
 import { COLONY_TRIPS, SETTLERS } from "../data/colonies.ts";
+import type { Perks } from "../data/research.ts";
 import type { ColonyOffer, Drill, Offer } from "../game/commands.ts";
 import { HOUR } from "../game/economy.ts";
 
@@ -60,7 +61,9 @@ export function refusalText(offer: Offer, rates: Record<Resource, number>): stri
     case "queue":
       return "La file de chantiers est pleine.";
     case "palace":
-      return `Améliore d’abord le palais au niveau ${offer.level}.`;
+      return `Améliore d’abord le palais au niveau ${offer.palace}.`;
+    case "plot":
+      return "Tes trois terrains sont pris.";
     case "warehouse":
       return "Trop cher pour tes réserves : agrandis l’entrepôt.";
     case "cost":
@@ -113,3 +116,26 @@ export const DRILL_TEXT: Record<NonNullable<Drill["refusal"]>, string> = {
   citizens: "Il faut des habitants sans travail.",
   cost: "Pas assez de ressources.",
 };
+
+type Kind = "share" | "less" | "points";
+const PERK_LINES: Partial<Record<keyof Perks, [string, Kind]>> = {
+  wood: ["Bois", "share"],
+  wine: ["Vin", "share"],
+  gold: ["Or", "share"],
+  science: ["Science", "share"],
+  room: ["Habitants au plus", "share"],
+  mood: ["Bonheur", "points"],
+  sailTime: ["Durée des voyages", "less"],
+  danger: ["Tempêtes", "less"],
+  power: ["Force de l’armée", "share"],
+  upkeep: ["Soldes", "less"],
+  price: ["Échanges", "share"],
+  hold: ["Cales", "share"],
+};
+/** One line per bonus: +12 %, −6 %, +8. */
+export const perkLines = (perks: Partial<Perks>): [string, string][] =>
+  (Object.entries(perks) as [keyof Perks, number][]).map(([name, value]) => {
+    const [label, kind] = PERK_LINES[name] ?? [name, "share"];
+    const n = Math.round(Math.abs(value) * (kind === "points" ? 1 : 100));
+    return [label, `${value < 0 ? "−" : "+"}${n}${kind === "points" ? "" : " %"}`];
+  });

@@ -1,5 +1,5 @@
 import { ISLAND_IDS, ISLANDS, WORTH } from "../data/archipelago.ts";
-import { JOBS, MAX_LEVEL, type Job } from "../data/balance.ts";
+import { JOBS, MAX_LEVEL, palaceFor, type Job } from "../data/balance.ts";
 import type { BuildingKind } from "../data/city.ts";
 import { COLONY_TRIPS } from "../data/colonies.ts";
 import { BRANCH_IDS } from "../data/research.ts";
@@ -34,6 +34,7 @@ import { assaultForecast } from "./war.ts";
 /** The army waits for the objective before the barracks. */
 const WAR_FROM = GOALS.findIndex((g) => g.where === "barracks") - 1;
 
+const UNIQUE_PLAN: BuildingKind[] = ["gardens", "theatre", "oracle"];
 const ORDER: BuildingKind[] = [
   "sawmill",
   "warehouse",
@@ -142,9 +143,10 @@ export function play(every: number, total: number): Run {
     for (let i = 0; i < 6; i++) {
       // The army waits for the objectives to speak of it.
       const next = ORDER.filter((k) => s.goals >= WAR_FROM || (k !== "barracks" && k !== "shipyard"))
+        .concat(UNIQUE_PLAN)
         .map((kind) => ({ kind, ...offer(s, kind, now) }))
         .filter((o) => o.refusal === null)
-        .toSorted((a, b) => a.level - b.level)[0];
+        .toSorted((a, b) => palaceFor(a.kind, a.level) - palaceFor(b.kind, b.level))[0];
       if (!next) break;
       s = build(s, next.kind, now);
     }

@@ -2,7 +2,8 @@ import {
   buildTime,
   costOf,
   JOBS,
-  MAX_LEVEL,
+  maxLevel,
+  palaceFor,
   MIN_POPULATION,
   QUEUE_SIZE,
   type Cost,
@@ -22,7 +23,8 @@ import {
 import { COLONY_MAX, COLONY_TRIPS, colonyCost, colonySlots, colonyTime, SETTLERS } from "../data/colonies.ts";
 import { garrison, LAIR_MINUTES, NO_ARMY, SEATS, trainingSpeed, UNITS, type Army, type Unit } from "../data/war.ts";
 import { ageAt, type GodId } from "../data/ages.ts";
-import type { BuildingKind } from "../data/city.ts";
+import { PLOT_IDS, type BuildingKind, type PlotId, type UniqueKind } from "../data/city.ts";
+import { isUnique, RAZE_SHARE } from "../data/unique.ts";
 import { BRANCHES, TECH_COST, type Branch } from "../data/research.ts";
 import {
   homeMinutes,
@@ -40,12 +42,14 @@ import { capOf, economy, idleCitizens, stockAt } from "./economy.ts";
 import { GOALS } from "./goals.ts";
 import { wakePirates } from "./war.ts";
 import { perksFor } from "./perks.ts";
-import type { GameState } from "./state.ts";
+import { slotOf, type GameState } from "./state.ts";
 
-export type Refusal = "max" | "queue" | "palace" | "warehouse" | "cost";
+export type Refusal = "plot" | "max" | "queue" | "palace" | "warehouse" | "cost";
 
 export interface Offer {
   level: number;
+  /** Palace level it asks for. */
+  palace: number;
   cost: Cost;
   /** Seconds. */
   time: number;
@@ -70,12 +74,20 @@ export function offer(s: GameState, kind: BuildingKind, now: number): Offer {
     if (price > capOf(s, resource)) tooBig = true;
   }
   let refusal: Refusal | null = null;
-  if (level > MAX_LEVEL) refusal = "max";
-  else if (kind !== "palace" && level > s.levels.palace) refusal = "palace";
+  if (level > maxLevel(kind)) refusal = "max";
+  else if (kind !== "palace" && palaceFor(kind, level) > s.levels.palace) refusal = "palace";
+  else if (isUnique(kind) && !slotOf(s.plots, kind) && !PLOT_IDS.some((id) => !s.plots[id])) refusal = "plot";
   else if (s.queue.length >= QUEUE_SIZE + perks.sites) refusal = "queue";
   else if (tooBig) refusal = "warehouse";
   else if (Object.keys(missing).length) refusal = "cost";
-  return { level, cost, time: Math.round(buildTime(level) * perks.buildTime), refusal, missing };
+  return {
+    level,
+    palace: palaceFor(kind, level),
+    cost,
+    time: Math.round(buildTime(kind, level) * perks.buildTime),
+    refusal,
+    missing,
+  };
 }
 
 /** Runs `change` on a copy settled at `now`, so the new rates only count from there. */
@@ -88,12 +100,18 @@ function command(state: GameState, now: number, change: (s: GameState) => void):
   return s;
 }
 
-/** Pays and queues the next level. Returns `state` unchanged when it is refused. */
-export function build(state: GameState, kind: BuildingKind, now: number): GameState {
+/**
+ * Pays and queues the next level. Returns `state` unchanged when it is refused. A unique building takes `plot`, or the
+ * first free one, when it is founded.
+ */
+export function build(state: GameState, kind: BuildingKind, now: number, plot?: PlotId): GameState {
   const ready = advance(state, now);
   const { level, cost, time, refusal } = offer(ready, kind, now);
   if (refusal) return ready;
+  const ground = isUnique(kind) && !slotOf(ready.plots, kind) && (plot ?? PLOT_IDS.find((id) => !ready.plots[id])!);
+  if (ground && ready.plots[ground]) return ready;
   return command(ready, now, (s) => {
+    if (ground) s.plots[ground] = kind;
     for (const [resource, price] of Object.entries(cost) as [Resource, number][]) s.stocks[resource] -= price;
     s.queue.push({ kind, level, duration: time * 1000, paid: cost });
     if (s.queue.length === 1) s.siteEnds = now + time * 1000;
@@ -111,6 +129,35 @@ export function cancel(state: GameState, index: number, now: number): GameState 
     for (const site of gone)
       for (const [resource, price] of Object.entries(site.paid) as [Resource, number][]) s.stocks[resource] += price;
     if (index === 0 && s.queue.length) s.siteEnds = now + s.queue[0].duration;
+    clear(s);
+  });
+}
+
+/** Frees the plots whose building was never begun, or no longer stands. */
+function clear(s: GameState): void {
+  for (const id of PLOT_IDS) {
+    const kind = s.plots[id];
+    if (kind && !s.levels[kind] && !s.queue.some((q) => q.kind === kind)) s.plots[id] = null;
+  }
+}
+
+/** What pulling down a unique building gives back. */
+export function rubble(s: GameState, kind: UniqueKind): Cost {
+  const out: Cost = {};
+  for (let level = 1; level <= s.levels[kind]; level++)
+    for (const [r, price] of Object.entries(costOf(kind, level)) as [Resource, number][])
+      out[r] = (out[r] ?? 0) + Math.round(price * perksFor(s).cost * RAZE_SHARE);
+  return out;
+}
+
+/** Pulls down a unique building, to choose another. Not while it is being worked on. */
+export function raze(state: GameState, kind: UniqueKind, now: number): GameState {
+  const ready = advance(state, now);
+  if (!ready.levels[kind] || ready.queue.some((q) => q.kind === kind)) return ready;
+  return command(ready, now, (s) => {
+    pay(s, rubble(s, kind), -1);
+    s.levels[kind] = 0;
+    clear(s);
   });
 }
 

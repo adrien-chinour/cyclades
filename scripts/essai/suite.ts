@@ -67,4 +67,29 @@ const rich = (level: number, population: number, extra: Partial<GameState> = {})
   console.log("âges et dieux : ok");
 }
 
+// A plot takes one of six buildings; pulled down, it is free again.
+{
+  const page = await open(browser, "geste", { game: rich(12, 420) });
+  const game = () => page.evaluate(() => window.cyclades.game);
+  await page.evaluate(() => window.cyclades.select("free-east"));
+  await page.click('.uniques button:has-text("Théâtre")');
+  await page.click('button:text-is("Construire ici")');
+  assert.equal((await game()).plots["free-east"], "theatre");
+  assert.equal(await page.textContent(".panel h2"), "Théâtre");
+  await page.click('button[aria-label^="Annuler Théâtre"]');
+  assert.equal((await game()).plots["free-east"], null);
+  await page.context().close();
+
+  const built = rich(12, 420);
+  built.plots["free-west"] = "oracle";
+  built.levels.oracle = 1;
+  const other = await open(browser, "geste", { game: built });
+  await other.evaluate(() => window.cyclades.select("free-west"));
+  await other.click('button:text-is("Démolir")');
+  await other.click('button:text-is("Démolir pour de bon")');
+  assert.equal(await other.evaluate(() => window.cyclades.game.plots["free-west"]), null);
+  await other.context().close();
+  console.log("bâtiments uniques : ok");
+}
+
 await finish(browser);

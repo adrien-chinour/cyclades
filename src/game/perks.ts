@@ -1,18 +1,24 @@
 import { GODS } from "../data/ages.ts";
 import type { Perks } from "../data/research.ts";
 import { BRANCH_IDS, perksOf } from "../data/research.ts";
+import { UNIQUE_IDS, UNIQUES } from "../data/unique.ts";
 import { RELICS } from "../data/odyssey.ts";
 import type { GameState } from "./state.ts";
 
 /** However many bonuses add up, nothing becomes free or instant. */
 const FLOOR: Partial<Perks> = { cost: 0.5, buildTime: 0.4, sailTime: 0.4, upkeep: 0.3, danger: 0.2 };
 
+export const scaled = (perks: Partial<Perks>, by: number): Partial<Perks> =>
+  Object.fromEntries(Object.entries(perks).map(([name, value]) => [name, value * by]));
+
 /** Everything that changes the rules of a city, beyond its research. */
 const sources = (s: GameState): Partial<Perks>[] => [
   ...s.shown.map((id) => RELICS[id].perks),
+  ...UNIQUE_IDS.filter((k) => s.levels[k]).map((k) => scaled(UNIQUES[k].perks, s.levels[k])),
   ...(s.god ? [GODS[s.god].perks] : []),
 ];
-const keyOf = (s: GameState): string => `${BRANCH_IDS.map((b) => s.research[b]).join("")}|${s.shown.join()}|${s.god}`;
+const keyOf = (s: GameState): string =>
+  `${BRANCH_IDS.map((b) => s.research[b]).join("")}|${s.shown.join()}|${s.god}|${UNIQUE_IDS.map((k) => s.levels[k]).join("")}`;
 
 const known = new Map<string, Perks>();
 

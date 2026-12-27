@@ -1,6 +1,7 @@
-import { BUILDINGS, SLOTS, type BuildingKind, type Slot } from "../data/city.ts";
+import { BUILDINGS, SLOTS, type Slot } from "../data/city.ts";
 import { offer } from "../game/commands.ts";
-import type { GameState } from "../game/state.ts";
+import { UNIQUE_FROM } from "../data/unique.ts";
+import { kindOn, type GameState } from "../game/state.ts";
 import { ISLANDS } from "../data/archipelago.ts";
 import { ODYSSEY_FROM } from "../data/odyssey.ts";
 import { PLACE_IDS, type Place } from "../render/archipelago.ts";
@@ -8,7 +9,7 @@ import type { CityView } from "../render/view.ts";
 
 /** Small plaques floating over the buildings: their level, and whether the next one is affordable. */
 export class Plaques {
-  private readonly items: { slot: (typeof SLOTS)[number]; el: HTMLElement; level: HTMLElement }[];
+  private readonly items: { slot: (typeof SLOTS)[number]; el: HTMLElement; level: HTMLElement; name: HTMLElement }[];
   private readonly view: CityView;
 
   constructor(root: HTMLElement, view: CityView, choose: (slot: Slot) => void) {
@@ -20,19 +21,20 @@ export class Plaques {
       el.addEventListener("click", () => choose(slot));
       const level = document.createElement("b");
       const name = document.createElement("span");
-      name.textContent = slot.kind ? BUILDINGS[slot.kind].name : "Emplacement libre";
       el.append(level, name);
       root.append(el);
-      return { slot, el, level };
+      return { slot, el, level, name };
     });
   }
 
   /** Text and state, a few times per second. */
   refresh(game: GameState, now: number, shown: string | null): void {
-    for (const { slot, el, level } of this.items) {
-      const kind: BuildingKind | null = slot.kind;
+    for (const { slot, el, level, name } of this.items) {
+      const kind = kindOn(game.plots, slot);
+      const title = kind ? BUILDINGS[kind].name : "Terrain libre";
+      if (name.textContent !== title) name.textContent = title;
       const next = kind && offer(game, kind, now);
-      const open = next !== null;
+      const open = next !== null || game.levels.palace >= UNIQUE_FROM;
       const text = kind && game.levels[kind] ? String(game.levels[kind]) : open ? "+" : "";
       if (level.textContent !== text) level.textContent = text;
       el.classList.toggle("ready", next !== null && next.refusal === null);

@@ -1,6 +1,6 @@
 import { ISLAND_IDS, type IslandId } from "../data/archipelago.ts";
 import type { Cost, Job, Resource } from "../data/balance.ts";
-import type { BuildingKind } from "../data/city.ts";
+import { SLOTS, type BuildingKind, type PlotId, type Slot, type UniqueKind } from "../data/city.ts";
 import type { GodId } from "../data/ages.ts";
 import type { Branch } from "../data/research.ts";
 import type { Heading, RelicId } from "../data/odyssey.ts";
@@ -142,7 +142,15 @@ export interface GameState {
   god: GodId | null;
   /** Age at which the god was chosen: the next change waits for another one. */
   godAge: number;
+  /** What stands on each free plot, or is about to. */
+  plots: Record<PlotId, UniqueKind | null>;
 }
+
+/** Building of a slot: its own, or the one chosen for the plot. */
+export const kindOn = (plots: GameState["plots"], slot: Slot): BuildingKind | null =>
+  slot.kind ?? plots[slot.id as PlotId] ?? null;
+export const slotOf = (plots: GameState["plots"], kind: BuildingKind): Slot | null =>
+  SLOTS.find((slot) => kindOn(plots, slot) === kind) ?? null;
 
 export function newGame(now: number): GameState {
   return {
@@ -163,6 +171,12 @@ export function newGame(now: number): GameState {
       harbor: 0,
       shipyard: 0,
       barracks: 0,
+      lighthouse: 0,
+      theatre: 0,
+      gardens: 0,
+      oracle: 0,
+      arsenal: 0,
+      exchange: 0,
     },
     queue: [],
     siteEnds: 0,
@@ -187,5 +201,6 @@ export function newGame(now: number): GameState {
     age: 1,
     god: null,
     godAge: 0,
+    plots: { "free-east": null, "free-west": null, "free-hill": null },
   };
 }

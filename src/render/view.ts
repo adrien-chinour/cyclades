@@ -3,6 +3,7 @@ import { MapControls } from "three/addons/controls/MapControls.js";
 import { clamp } from "../core/math.ts";
 import { heightAt } from "../data/relief.ts";
 import type { IslandId } from "../data/archipelago.ts";
+import { kindOn, newGame, slotOf, type GameState } from "../game/state.ts";
 import { ArchipelagoView, type Place, type Route } from "./archipelago.ts";
 import type { GodId } from "../data/ages.ts";
 import type { RelicId } from "../data/odyssey.ts";
@@ -46,7 +47,8 @@ export class CityView {
   private readonly life: Life;
   private readonly ground: Ground;
   private readonly spots: Spot[];
-  private readonly buildings = new Map<string, { tier: Tier; root: THREE.Group }>();
+  private readonly buildings = new Map<string, { look: string; root: THREE.Group }>();
+  private plots = newGame(0).plots;
   private readonly hits: THREE.Mesh[] = [];
   private readonly ring: THREE.Mesh;
   private readonly petals = new Petals();
@@ -220,20 +222,23 @@ export class CityView {
     this.archipelago?.setColonies(ids);
   }
 
-  setCity(tiers: Tiers, population: number, work: BuildingKind | null): void {
+  setCity(tiers: Tiers, plots: GameState["plots"], population: number, work: BuildingKind | null): void {
+    this.plots = plots;
     const houses = Math.min(MAX_HOUSES, Math.round(population / 5));
     this.setWork(work);
     const first = this.buildings.size === 0;
     for (const slot of SLOTS) {
-      const tier = slot.kind ? tiers[slot.kind] : 0;
+      const kind = kindOn(plots, slot);
+      const tier = kind ? tiers[kind] : 0;
+      const look = tier ? `${kind}${tier}` : "";
       const old = this.buildings.get(slot.id);
-      if (old?.tier === tier) continue;
+      if (old?.look === look) continue;
       if (old) this.drop(old.root);
-      const root = buildBuilding(slot.kind, tier, slot.r);
+      const root = buildBuilding(kind, tier, slot.r);
       root.position.set(slot.x, slot.y, slot.z);
       root.rotation.y = slot.turn;
       this.scene.add(root);
-      this.buildings.set(slot.id, { tier, root });
+      this.buildings.set(slot.id, { look, root });
       if (!first) this.rising.set(root, 0);
     }
     if (houses !== this.houseCount) {
@@ -326,7 +331,7 @@ export class CityView {
 
   /** Scaffolding around the building being worked on. */
   private setWork(kind: BuildingKind | null): void {
-    const slot = SLOTS.find((s) => s.kind === kind && kind !== null);
+    const slot = kind && slotOf(this.plots, kind);
     if (this.work?.id === slot?.id) return;
     if (this.work) this.drop(this.work.root);
     this.work = null;
@@ -341,7 +346,7 @@ export class CityView {
 
   /** A building just gained a level: it hops, under a shower of petals. */
   celebrate(kind: BuildingKind): void {
-    const slot = SLOTS.find((s) => s.kind === kind);
+    const slot = slotOf(this.plots, kind);
     const root = slot && this.buildings.get(slot.id)?.root;
     if (root && !this.rising.has(root)) this.rising.set(root, 0.6);
     if (slot) this.petals.burst(slot.x, slot.y + 3, slot.z);

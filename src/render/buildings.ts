@@ -453,6 +453,162 @@ const shipyard: Draw = (m, tier) => {
     });
 };
 
+const lighthouse: Draw = (m, tier) => {
+  const h = 2 + tier * 1.1;
+  steps(m, 4.6, 4.6, 1 + tier, 0.2);
+  const y = 0.2 * (1 + tier);
+  m.box(2.2, h, 2.2, C.lime, [0, y, 0]);
+  m.door([0, y, 1.1], 0, 0.6, 1.1);
+  for (let i = 1; i <= tier; i++) for (const s of [-1, 1]) m.window([s * 0.5, y + i * 1.1, 1.1]);
+  m.box(2.5, 0.2, 2.5, C.marble, [0, y + h, 0]);
+  m.cyl(0.95, 0.8, 1 + tier * 0.45, C.lime, [0, y + h + 0.2, 0], 8);
+  const top = y + h + 1.2 + tier * 0.45;
+  m.cyl(1.1, 1.1, 0.16, C.aegean, [0, top, 0], 8);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    m.cyl(0.08, 0.08, 0.9, C.marble, [Math.sin(a) * 0.78, top + 0.16, Math.cos(a) * 0.78], 5);
+  }
+  m.cyl(0.3, 0.45, 0.2, C.gold, [0, top + 0.16, 0], 8);
+  m.add(new THREE.ConeGeometry(0.34, 0.8, 6), 0xffa445, { at: [0, top + 0.72, 0] }, "fire");
+  m.cyl(1.05, 0.05, 0.7, tier === 3 ? C.gold : C.tile, [0, top + 1.06, 0], 8);
+  if (tier > 1) m.group({ at: [2.6, 0, 1.3], rot: [0, -0.4, 0] }, () => house(m, 1.6, 1.5, 1.3, 1, true));
+  if (tier === 3) for (const s of [-1, 1]) brazier(m, [s * 1.9, 0, 2.8], 1.2);
+};
+
+const theatre: Draw = (m, tier) => {
+  const rows = 3 + tier;
+  // Tiers of seats climbing away from the sea.
+  for (let r = 0; r < rows; r++) {
+    const radius = 1.5 + r * 0.42;
+    const n = 9 + r * 2;
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI + ((i + 0.5) / n - 0.5) * 3.3;
+      m.box(
+        (radius * 3.5) / n,
+        0.26 + r * 0.26,
+        0.46,
+        r % 2 ? C.limeShade : C.marble,
+        [Math.sin(a) * radius, 0, Math.cos(a) * radius + 0.4],
+        a,
+      );
+    }
+  }
+  m.cyl(1.3, 1.3, 0.08, C.stone, [0, 0, 0.4], 16);
+  m.cyl(0.25, 0.25, 0.4, C.marble, [0, 0.06, 0.4], 8);
+  // Stage and its painted wall.
+  m.box(4 + tier * 0.4, 0.4, 1.1, C.plank, [0, 0, 2.3]);
+  if (tier > 1) {
+    m.colonnade([-2, 0.4, 2.7], [2, 0.4, 2.7], 4 + tier, 1.3, 0.09);
+    m.box(4.6, 0.2, 0.5, C.marble, [0, 1.7, 2.7]);
+    for (const s of [-1, 1]) m.box(0.8, 1.1, 0.06, s > 0 ? C.crimson : C.aegean, [s * 1.2, 0.5, 2.62]);
+  }
+  if (tier === 3) for (const s of [-1, 1]) m.banner([s * 2.9, 0, 2.2], C.crimson, 3);
+};
+
+const gardens: Draw = (m, tier) => {
+  for (let i = 0; i <= tier; i++) {
+    const w = 6 - i * 1.35;
+    const y = i * 0.95;
+    m.box(w, 0.95, w * 0.82, i % 2 ? C.lime : C.limeShade, [0, y, -0.5 - i * 0.15]);
+    const front = (w * 0.82) / 2 - 0.5 - i * 0.15;
+    for (let k = 0; k < 5; k++) m.box(w / 7, 0.62, 0.05, C.stoneDark, [(k - 2) * (w / 5.2), y + 0.05, front + 0.01]);
+    // Greenery spills over every edge.
+    for (let k = 0; k < 13 - i * 2; k++) {
+      const x = (m.rng() - 0.5) * w;
+      const edge = k % 3 ? front - 0.15 : (m.rng() - 0.5) * w * 0.6;
+      m.add(new THREE.IcosahedronGeometry(0.24 + m.rng() * 0.2), [C.leaf, C.leafDark, C.leaf, C.bougain][k % 4], {
+        at: [k % 3 ? x : (Math.sign(x) * w) / 2, y + 0.98, edge],
+        scale: [1.2, 0.75, 1],
+      });
+    }
+  }
+  const top = (tier + 1) * 0.95;
+  m.tree([-0.45, top, -0.9], 1.1 + tier * 0.12);
+  if (tier > 1) m.tree([0.6, top, -1.1], 1);
+  // Water runs down to a basin.
+  m.box(0.34, top, 0.12, 0x58c4cf, [1.1, 0, 1.96 - 0.02]);
+  m.cyl(0.95, 0.95, 0.3, C.marble, [1.1, 0, 2.7], 10);
+  m.cyl(0.8, 0.8, 0.04, 0x58c4cf, [1.1, 0.3, 2.7], 10);
+};
+
+const oracle: Draw = (m, tier) => {
+  // A cleft rock, and a round shrine in front of it.
+  for (const [x, z, s] of [
+    [-1.6, -2, 1.7],
+    [0.6, -2.5, 2.1],
+    [2.2, -1.7, 1.3],
+  ])
+    m.add(new THREE.DodecahedronGeometry(s), C.stoneDark, {
+      at: [x, s * 0.45, z],
+      rot: [x, z, 0],
+      scale: [1, 0.95, 0.8],
+    });
+  const r = 1.2 + tier * 0.15;
+  m.cyl(r + 0.7, r + 0.7, 0.18, C.marble, [0, 0, 0.4], 14);
+  m.group({ at: [0, 0.18, 0.4] }, () => {
+    const n = 7 + tier;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * Math.PI * 2;
+      m.column(1.7, 0.11, [Math.sin(a) * r, 0, Math.cos(a) * r]);
+    }
+    m.cyl(r + 0.25, r + 0.25, 0.2, C.marble, [0, 1.7, 0], 14);
+    m.cyl(r + 0.3, 0.1, 0.8, C.grape, [0, 1.9, 0], 14);
+    m.add(new THREE.OctahedronGeometry(0.2 + tier * 0.05), 0x9fe3ee, { at: [0, 2.95, 0], scale: [0.8, 1.5, 0.8] });
+    brazier(m, [0, 0, 0], 1.2);
+  });
+  if (tier > 1)
+    for (const s of [-1, 1])
+      for (let i = 0; i < 3; i++)
+        m.add(new THREE.OctahedronGeometry(0.3), 0x8fd9ea, {
+          at: [s * (2 + i * 0.35), 0.35 + i * 0.12, 0.4 - i * 0.7],
+          scale: [0.6, 1.5, 0.6],
+        });
+  if (tier === 3) for (const s of [-1, 1]) brazier(m, [s * 1.3, 0, 2.7], 1.3);
+};
+
+const arsenal: Draw = (m, tier) => {
+  for (let i = 0; i < tier; i++)
+    m.group({ at: [(i - (tier - 1) / 2) * 2.2, 0, -0.9] }, () => {
+      m.box(2, 1.5, 3.6, C.stone);
+      m.box(2.04, 0.3, 3.64, C.crimson, [0, 1.1, 0]);
+      m.door([0, 0, 1.8], 0, 1.1, 1.15, C.woodDark);
+      m.group({ at: [0, 1.5, 0], rot: [0, Math.PI / 2, 0] }, () => m.gable(4, 2.3, 0.8, [0, 0, 0], C.tileDark));
+    });
+  // Shields, spears and an anvil in the yard.
+  for (let i = 0; i < 3 + tier; i++)
+    m.add(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 12), i % 2 ? C.gold : C.crimson, {
+      at: [-2.2 + i * 0.75, 0.42, 1.7],
+      rot: [Math.PI / 2 - 0.3, 0, 0],
+    });
+  for (let i = 0; i < 4 + tier * 2; i++) m.beam([1.4 + i * 0.13, 0, 2.7], [1.5 + i * 0.13, 1.8, 2.45], 0.05, C.wood);
+  m.box(1.4, 0.12, 0.12, C.woodDark, [1.9, 0.85, 2.5]);
+  m.box(0.45, 0.4, 0.45, C.woodDark, [-1.6, 0, 2.7]);
+  m.box(0.7, 0.24, 0.3, C.dark, [-1.6, 0.4, 2.7]);
+  if (tier > 1) m.banner([0, 0, 2.6], C.crimson, 3.2);
+};
+
+const exchange: Draw = (m, tier) => {
+  const w = 4 + tier * 0.7;
+  const base = steps(m, w + 0.9, 4, 2, 0.16);
+  m.group({ at: [0, base, -0.4] }, () => {
+    m.box(w, 1.8, 1.7, C.lime, [0, 0, -0.7]);
+    m.colonnade([-w / 2 + 0.2, 0, 1], [w / 2 - 0.2, 0, 1], 4 + tier, 1.8, 0.12);
+    m.box(w + 0.2, 0.2, 3, C.marble, [0, 1.8, -0.1]);
+    m.box(w + 0.22, 0.1, 3.02, C.saffron, [0, 1.86, -0.1]);
+    if (tier === 1) m.gable(w + 0.4, 3.2, 0.8, [0, 2, -0.1]);
+    else {
+      m.box(w * 0.6, 1.2, 1.8, C.lime, [0, 2, -0.4]);
+      for (let i = 0; i < 4; i++) m.window([(i - 1.5) * 0.65, 2.4, 0.5]);
+      m.hip(w * 0.6 + 0.6, 2.4, 0.9, [0, 3.2, -0.4], tier === 3 ? C.aegean : C.tile);
+    }
+    for (const s of [-1, 0, 1]) m.door([s * w * 0.28, 0, 0.15], 0, 0.55, 1.1, C.woodDark);
+  });
+  stall(m, [-1.7, 0, 2.7], 0.15, C.saffron);
+  if (tier > 1) stall(m, [1.7, 0, 2.7], -0.15, C.leaf);
+  for (let i = 0; i < 2 + tier; i++) crate(m, [-0.4 + (i % 2) * 0.6, i > 1 ? 0.5 : 0, 2.5 + (i % 3) * 0.1], 0.5);
+  for (let i = 0; i < tier * 2; i++) m.amphora([w / 2 + 0.55, 0, -1.2 + i * 0.42], 0.95);
+};
+
 const DRAW: Record<BuildingKind, Draw> = {
   palace,
   temple,
@@ -465,6 +621,12 @@ const DRAW: Record<BuildingKind, Draw> = {
   barracks,
   harbor,
   shipyard,
+  lighthouse,
+  theatre,
+  gardens,
+  oracle,
+  arsenal,
+  exchange,
 };
 
 /** Tier 0 is a free slot: levelled ground, pegs and a sign. */

@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { BUILDINGS, SLOTS, type BuildingKind, type Slot } from "./data/city.ts";
+import { BUILDINGS, PLOT_IDS, type BuildingKind, type Slot } from "./data/city.ts";
 import { ISLAND_IDS, ISLANDS } from "./data/archipelago.ts";
 import { RESOURCES, tierOf } from "./data/balance.ts";
 import { BRANCHES } from "./data/research.ts";
@@ -17,6 +17,8 @@ import {
   greetAge,
   honour,
   learn,
+  raze,
+  rubble,
   sail,
   setOut,
   settleColony,
@@ -25,7 +27,7 @@ import {
 } from "./game/commands.ts";
 import { GOALS } from "./game/goals.ts";
 import { stockAt } from "./game/economy.ts";
-import { newGame, type GameState } from "./game/state.ts";
+import { newGame, slotOf, type GameState } from "./game/state.ts";
 import type { Place, Route } from "./render/archipelago.ts";
 import type { Hour } from "./render/light.ts";
 import { Portraits } from "./render/portraits.ts";
@@ -154,8 +156,10 @@ let hoveredPlace: Place | null = null;
 
 function refresh(): void {
   const { game, now } = state;
-  const tiers = Object.fromEntries(Object.entries(game.levels).map(([k, l]) => [k, tierOf(l)])) as Tiers;
-  view.setCity(tiers, game.population, game.queue[0]?.kind ?? null);
+  const tiers = Object.fromEntries(
+    Object.entries(game.levels).map(([k, l]) => [k, tierOf(k as BuildingKind, l)]),
+  ) as Tiers;
+  view.setCity(tiers, game.plots, game.population, game.queue[0]?.kind ?? null);
   view.setHour(hourOf(state.light, now));
   const shown = hovered ?? state.selected;
   view.highlight(shown);
@@ -249,16 +253,12 @@ function tell(text: string): void {
 }
 
 /** Where a building stands on the screen. */
-const spotOf = (kind: BuildingKind) =>
-  view.anchor(
-    SLOTS.find((s) => s.kind === kind)!,
-    1.5,
-  );
+const spotOf = (kind: BuildingKind) => view.anchor(slotOf(state.game.plots, kind)!, 1.5);
 
 const actions: UiActions = {
-  build(kind) {
+  build(kind, plot) {
     const sites = state.game.queue.length;
-    act((game, now) => build(game, kind, now));
+    act((game, now) => build(game, kind, now, plot));
     const site = state.game.queue.at(-1);
     if (state.game.queue.length <= sites || !site) return;
     play("build");
@@ -266,10 +266,11 @@ const actions: UiActions = {
   },
   cancel(index) {
     const site = state.game.queue[index];
+    const spot = site && spotOf(site.kind);
     act((game, now) => cancel(game, index, now));
     if (!site) return;
     play("cancel");
-    fly(portraits, site.paid, spotOf(site.kind), true);
+    fly(portraits, site.paid, spot, true);
   },
   assign: (job, count) => act((game, now) => assign(game, job, count, now)),
   learn(branch) {
@@ -347,7 +348,20 @@ const actions: UiActions = {
   },
   select(kind) {
     go("city");
-    choose(SLOTS.find((s) => s.kind === kind && kind !== null) ?? null);
+    choose(kind && slotOf(state.game.plots, kind));
+  },
+  selectPlot() {
+    go("city");
+    const free = PLOT_IDS.find((id) => !state.game.plots[id]) ?? PLOT_IDS[0];
+    choose(view.slot(free));
+  },
+  raze(kind) {
+    const spot = spotOf(kind);
+    const back = rubble(state.game, kind);
+    act((game, now) => raze(game, kind, now));
+    if (state.game.levels[kind]) return;
+    play("cancel");
+    fly(portraits, back, spot, true);
   },
   cloudLink: () => void cloud.link(),
   cloudClaim: (code) => cloud.claim(code),

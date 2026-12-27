@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
-import { BUILDINGS, SLOTS, STREETS } from "./city.ts";
+import { type BuildingKind, BUILDINGS, SLOTS, STREETS } from "./city.ts";
+import { isUnique } from "./unique.ts";
 import { heightAt, inland } from "./relief.ts";
 
 describe("emplacements de la cité", () => {
   it("chaque bâtiment a exactement un emplacement", () => {
     const kinds = SLOTS.map((s) => s.kind).filter((k) => k !== null);
-    expect(kinds.toSorted()).toEqual(Object.keys(BUILDINGS).toSorted());
+    expect(kinds.toSorted()).toEqual(
+      Object.keys(BUILDINGS)
+        .filter((k) => !isUnique(k as BuildingKind))
+        .toSorted(),
+    );
   });
 
   it("les plateformes ne se chevauchent pas", () => {
