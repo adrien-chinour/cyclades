@@ -1,0 +1,27 @@
+# Cyclades
+
+Jeu de gestion d'îles en solo, navigateur, 3D. Lire `README.md` puis les documents de `docs/` avant d'agir : le game
+design fait foi pour les règles du jeu, l'architecture pour le code, la direction artistique pour le rendu.
+
+## Stack
+
+- TypeScript, Vite+ (convention `tooling-js` du workspace), Three.js pour le monde, Preact pour l'interface. Tout le
+  contenu visuel est généré par le code : aucun modèle 3D ni image.
+- Prose en français, code et commentaires en anglais, Conventional Commits en français (cadre du workspace).
+
+## Règles
+
+- La simulation (`src/core`, `src/game`) ne lit ni le DOM ni l'horloge : le temps arrive en paramètre.
+- Une longue absence donne exactement le même état que le jeu resté ouvert : toute règle de jeu a un test qui le prouve.
+- Le contenu (bâtiments, emplacements, recherches, coûts) vit dans `src/data` sous forme de tables typées.
+- Tout changement du schéma de sauvegarde ajoute une migration ; une sauvegarde existante doit toujours se charger.
+- Une règle de jeu modifiée se reporte dans `docs/game-design.md` dans la même PR.
+- Ikariam inspire les mécaniques seulement : aucun nom propre, texte, visuel ni mise en page repris.
+- Un changement de rendu ou d'interface se vérifie sur captures, bureau et mobile (`scripts/essai/`).
+
+## Workflow agent
+
+- **Mode** : poc.
+- **Vérification** : `vp run qa`, puis `vp build` et `scripts/essai/` (`interactions.ts`, `style.ts`) pour tout changement visuel.
+- **Branches** : `issue/<n>-<slug>` sur `main`, worktree dans `~/code/.worktrees/cyclades/<branche>`.
+- **Fusion** : le mainteneur.

@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vite-plus/test";
+import { BUILDINGS, SLOTS, STREETS } from "./city.ts";
+import { heightAt, inland } from "./relief.ts";
+
+describe("emplacements de la cité", () => {
+  it("chaque bâtiment a exactement un emplacement", () => {
+    const kinds = SLOTS.map((s) => s.kind).filter((k) => k !== null);
+    expect(kinds.toSorted()).toEqual(Object.keys(BUILDINGS).toSorted());
+  });
+
+  it("les plateformes ne se chevauchent pas", () => {
+    for (const [i, a] of SLOTS.entries())
+      for (const b of SLOTS.slice(i + 1))
+        expect(Math.hypot(a.x - b.x, a.z - b.z), `${a.id} / ${b.id}`).toBeGreaterThan(a.r + b.r);
+  });
+
+  it("chaque emplacement est au sec, sur sa plateforme", () => {
+    for (const s of SLOTS) {
+      expect(inland(s.x, s.z), s.id).toBeGreaterThan(0);
+      expect(heightAt(s.x, s.z), s.id).toBeCloseTo(s.y, 1);
+    }
+  });
+
+  it("le port et le chantier naval touchent l’eau, les rues non", () => {
+    for (const id of ["harbor", "shipyard"]) {
+      const s = SLOTS.find((slot) => slot.id === id)!;
+      const reach = s.r + 4;
+      expect(heightAt(s.x + Math.sin(s.turn) * reach, s.z + Math.cos(s.turn) * reach), id).toBeLessThan(0);
+    }
+    for (const street of STREETS) for (const [x, z] of street) expect(heightAt(x, z)).toBeGreaterThan(0.3);
+  });
+
+  it("les rues relient tous les emplacements à l’agora", () => {
+    const reached = new Set(["0,1"]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const street of STREETS) {
+        const keys = street.map((p) => p.join());
+        if (keys.some((k) => reached.has(k)) && !keys.every((k) => reached.has(k))) {
+          for (const k of keys) reached.add(k);
+          grew = true;
+        }
+      }
+    }
+    const points = [...reached].map((k) => k.split(",").map(Number));
+    for (const s of SLOTS)
+      expect(
+        points.some(([x, z]) => Math.hypot(x - s.x, z - s.z) <= s.r),
+        s.id,
+      ).toBe(true);
+  });
+});
