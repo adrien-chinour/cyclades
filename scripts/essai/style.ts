@@ -11,6 +11,8 @@ import { cityAt, finish, launch, open, shot } from "./kit.ts";
 interface Scene {
   game?: () => GameState;
   light?: string;
+  /** Interface colours, dark by default. */
+  scheme?: "light" | "dark";
   away?: number;
   camera?: [x: number, y: number, z: number, distance: number, polar?: number, azimuth?: number];
   select?: string;
@@ -129,6 +131,9 @@ const SCENES: Record<string, Scene> = {
   "mobile-debut": { game: () => newGame(Date.now()), mobile: true },
   "mobile-pressoir": { game: working, mobile: true, select: "winepress" },
 };
+
+// Every scene also exists in light mode, under the name `<scene>-clair`.
+for (const [name, scene] of Object.entries(SCENES)) SCENES[`${name}-clair`] = { ...scene, scheme: "light" };
 
 const names = process.argv.slice(2);
 const browser = await launch();
