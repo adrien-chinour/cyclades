@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { newGame } from "../game/state.ts";
-import { load, save, SAVE_KEY, SAVE_VERSION } from "./save.ts";
+import { load, newer, save, SAVE_KEY, SAVE_VERSION } from "./save.ts";
 
 function memory(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -18,6 +18,17 @@ describe("la sauvegarde", () => {
     const state = { ...newGame(1000), population: 33 };
     expect(save(store, state, 5000)).toBe(true);
     expect(load(store, 9000)).toEqual({ state, savedAt: 5000 });
+  });
+
+  it("reprend une partie de la version 1, chantiers compris", () => {
+    const { research, voyages, trips, goals, ...rest } = newGame(1000);
+    const { marble, crystal, sulphur, ...stocks } = rest.stocks;
+    expect([research, voyages, trips, goals, marble, crystal, sulphur]).toHaveLength(7);
+    const site = { kind: "palace", level: 5, duration: 9 };
+    const old = { ...rest, stocks: { ...stocks, wood: 77 }, population: 51, queue: [site], siteEnds: 1009 };
+    const { state } = load(memory({ [SAVE_KEY]: JSON.stringify({ v: 1, savedAt: 1000, state: old }) }), 1000);
+    expect(state).toMatchObject({ population: 51, goals: 0, stocks: { wood: 77, marble: 0 }, trips: { naxos: 0 } });
+    expect(state.queue[0]).toEqual({ ...site, paid: { wood: 657, wine: 113 } });
   });
 
   it("commence une partie quand il n’y en a pas", () => {
@@ -41,6 +52,15 @@ describe("la sauvegarde", () => {
     const { state } = load(store, 400_000);
     expect(state.at).toBe(300_000);
     expect(state.siteEnds).toBe(360_000);
+  });
+
+  it("ne suit un autre onglet que s’il a joué plus récemment", () => {
+    const store = memory();
+    const state = { ...newGame(1000), population: 33 };
+    save(store, state, 5000);
+    expect(newer(store, 4000, 9000)).toEqual({ state, savedAt: 5000 });
+    expect(newer(store, 5000, 9000)).toBeNull();
+    expect(newer(memory(), 0, 9000)).toBeNull();
   });
 
   it("dit quand le navigateur refuse d’écrire", () => {

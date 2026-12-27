@@ -1,0 +1,188 @@
+import * as THREE from "three";
+import type { Resource } from "../data/balance.ts";
+import type { BuildingKind, Tier } from "../data/city.ts";
+import { buildBuilding } from "./buildings.ts";
+import { C, dispose, Model } from "./kit.ts";
+
+export type Token = Resource | "people" | "joy";
+
+const TOKENS: Record<Token, (m: Model) => void> = {
+  wood(m) {
+    for (const [y, z] of [
+      [0.3, -0.33],
+      [0.3, 0.33],
+      [0.86, 0],
+    ]) {
+      m.add(new THREE.CylinderGeometry(0.32, 0.32, 1.7, 10), C.wood, { at: [0, y, z], rot: [0, 0, Math.PI / 2] });
+      for (const [r, x, color] of [
+        [0.27, 0.86, 0xecc68f],
+        [0.15, 0.875, 0xc99258],
+      ])
+        m.add(new THREE.CylinderGeometry(r, r, 0.03, 10), color, { at: [x, y, z], rot: [0, 0, Math.PI / 2] });
+    }
+  },
+  wine(m) {
+    m.cyl(0.18, 0.6, 0.85, C.clay, [0, 0, 0], 12);
+    m.cyl(0.61, 0.61, 0.22, C.grape, [0, 0.85, 0], 12);
+    m.cyl(0.6, 0.24, 0.5, C.clay, [0, 1.07, 0], 12);
+    m.cyl(0.2, 0.2, 0.3, C.clay, [0, 1.55, 0], 12);
+    m.cyl(0.3, 0.3, 0.1, C.tileDark, [0, 1.83, 0], 12);
+    for (const s of [-1, 1])
+      m.add(new THREE.TorusGeometry(0.28, 0.06, 5, 10, Math.PI), C.tileDark, {
+        at: [s * 0.24, 1.46, 0],
+        rot: [0, 0, (-s * Math.PI) / 2],
+      });
+  },
+  gold(m) {
+    for (let i = 0; i < 4; i++)
+      m.cyl(0.62, 0.62, 0.17, i % 2 ? 0xc98a1c : 0xe0a02c, [-0.25 + (i % 2) * 0.06, i * 0.19, -0.2], 16);
+    m.group({ at: [0.42, 0.62, 0.42], rot: [Math.PI / 2 - 0.25, 0, -0.35] }, () => {
+      m.add(new THREE.CylinderGeometry(0.62, 0.62, 0.14, 18), 0xc98a1c);
+      m.add(new THREE.CylinderGeometry(0.48, 0.48, 0.17, 18), 0xf0bb45);
+      m.add(new THREE.BoxGeometry(0.42, 0.2, 0.1), 0x8a5a10);
+      m.add(new THREE.BoxGeometry(0.1, 0.2, 0.42), 0x8a5a10);
+    });
+  },
+  science(m) {
+    m.group({ rot: [0, -0.35, 0] }, () => {
+      m.box(1.3, 1.35, 0.07, 0xf0dfb4, [0, 0.25, 0]);
+      for (let i = 0; i < 4; i++)
+        m.box(i === 3 ? 0.5 : 0.92, 0.07, 0.03, C.aegean, [i === 3 ? -0.2 : 0, 1.25 - i * 0.24, 0.05]);
+      for (const y of [0.18, 1.66]) {
+        m.add(new THREE.CylinderGeometry(0.17, 0.17, 1.4, 10), 0xd9c08a, { at: [0, y, 0], rot: [0, 0, Math.PI / 2] });
+        for (const s of [-1, 1])
+          m.add(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 8), C.crimson, {
+            at: [s * 0.78, y, 0],
+            rot: [0, 0, Math.PI / 2],
+          });
+      }
+    });
+  },
+  marble(m) {
+    m.box(1.5, 0.62, 1.05, 0xf6f3ec, [0, 0, 0]);
+    m.box(0.95, 0.55, 0.8, 0xffffff, [-0.16, 0.62, -0.05]);
+    m.box(1.52, 0.05, 0.3, 0xb9c3cc, [0, 0.3, 0.39]);
+  },
+  crystal(m) {
+    for (const [x, z, h, lean] of [
+      [0, 0, 1.15, 0],
+      [-0.5, 0.15, 0.72, 0.4],
+      [0.5, 0.1, 0.82, -0.35],
+      [0.1, 0.5, 0.5, -0.1],
+    ])
+      m.add(new THREE.OctahedronGeometry(0.42), x ? 0x7fd4e6 : 0xa9ecf5, {
+        at: [x, h * 0.75, z],
+        rot: [0, x, lean],
+        scale: [0.75, h * 1.7, 0.75],
+      });
+  },
+  sulphur(m) {
+    for (const [x, y, z, r] of [
+      [-0.42, 0.35, 0, 0.5],
+      [0.42, 0.32, 0.1, 0.46],
+      [0, 0.32, 0.5, 0.36],
+      [0.02, 0.85, 0.05, 0.46],
+    ])
+      m.add(new THREE.DodecahedronGeometry(r), y > 0.5 ? 0xf6df4c : 0xe2bf2c, { at: [x, y, z], rot: [x * 3, y, z] });
+  },
+  people(m) {
+    m.cyl(0.62, 0.3, 1.05, C.lime, [0, 0, 0], 10);
+    m.add(new THREE.BoxGeometry(0.28, 1.2, 0.2), C.aegean, { at: [0.02, 0.58, 0.4], rot: [-0.28, 0, 0.45] });
+    m.cyl(0.13, 0.13, 0.2, 0xc98d64, [0, 1.02, 0], 8);
+    m.add(new THREE.IcosahedronGeometry(0.36, 1), 0xc98d64, { at: [0, 1.45, 0] });
+    m.add(new THREE.SphereGeometry(0.4, 10, 5, 0, Math.PI * 2, 0, 1.45), C.woodDark, {
+      at: [0, 1.5, -0.05],
+      rot: [-0.3, 0, 0],
+    });
+  },
+  joy(m) {
+    // Comedy mask.
+    m.add(new THREE.SphereGeometry(0.85, 14, 10, 0, Math.PI), 0xe3a637, { at: [0, 0.95, 0], scale: [0.95, 1.1, 0.6] });
+    for (const s of [-1, 1]) {
+      m.add(new THREE.SphereGeometry(0.15, 8, 6), C.dark, { at: [s * 0.3, 1.16, 0.43], scale: [1.2, 0.8, 0.5] });
+      m.add(new THREE.TorusGeometry(0.22, 0.05, 5, 8, Math.PI), C.woodDark, { at: [s * 0.3, 1.25, 0.43] });
+    }
+    m.add(new THREE.CylinderGeometry(0.4, 0.4, 0.1, 14, 1, false, -Math.PI / 2, Math.PI), C.crimson, {
+      at: [0, 0.76, 0.47],
+      rot: [Math.PI / 2, 0, 0],
+      scale: [1, 1, 0.9],
+    });
+    for (const s of [-1, 0, 1])
+      m.add(new THREE.IcosahedronGeometry(0.17), C.leaf, { at: [s * 0.42, 1.88 - Math.abs(s) * 0.14, 0.1] });
+  },
+};
+
+/** Small pictures of the model, for the interface: same pieces, same colours, same light as the city. */
+export class Portraits {
+  private readonly renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(24, 1, 0.1, 200);
+  private readonly cache = new Map<string, string>();
+
+  constructor() {
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.2;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    const sun = new THREE.DirectionalLight(0xffeccb, 3.2);
+    sun.position.set(9, 14, 10);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.normalBias = 0.04;
+    Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 });
+    this.scene.add(sun, new THREE.HemisphereLight(0xd3e7f7, 0xd9c39c, 1.4));
+  }
+
+  token(name: Token): string {
+    return this.picture(name, 96, 96, 0.86, [0.45, 0.42, 1], () => {
+      const m = new Model(3);
+      TOKENS[name](m);
+      return m.build();
+    });
+  }
+
+  /** A building on its round base. */
+  building(kind: BuildingKind, tier: Tier): string {
+    return this.picture(`${kind}${tier}`, 640, 400, 0.6, [0.42, 0.62, 1], () => {
+      const group = buildBuilding(kind, tier, 4);
+      const box = new THREE.Box3().setFromObject(group);
+      const r = Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z) + 0.5;
+      const base = new Model(8);
+      base.cyl(r, r, 0.22, 0xdcc89b, [0, -0.24, 0], 36);
+      base.cyl(r + 0.3, r + 0.3, 0.3, C.marble, [0, -0.54, 0], 36);
+      group.add(base.build());
+      return group;
+    });
+  }
+
+  private picture(
+    key: string,
+    w: number,
+    h: number,
+    tight: number,
+    from: [number, number, number],
+    make: () => THREE.Group,
+  ): string {
+    const known = this.cache.get(key);
+    if (known) return known;
+    const group = make();
+    const ball = new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere());
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    const distance = (ball.radius * tight) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    this.camera.position
+      .set(...from)
+      .normalize()
+      .multiplyScalar(distance)
+      .add(ball.center);
+    this.camera.lookAt(ball.center);
+    this.scene.add(group);
+    this.renderer.setSize(w, h, false);
+    this.renderer.render(this.scene, this.camera);
+    const url = this.renderer.domElement.toDataURL("image/webp", 0.92);
+    this.scene.remove(group);
+    dispose(group);
+    this.cache.set(key, url);
+    return url;
+  }
+}

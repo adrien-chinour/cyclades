@@ -1,21 +1,39 @@
 import { render } from "preact";
-import { SLOTS, type BuildingKind, type Slot } from "./data/city.ts";
-import { tierOf } from "./data/balance.ts";
-import { advance, RESOURCES } from "./game/advance.ts";
-import { assign, build, cancel } from "./game/commands.ts";
+import { BUILDINGS, SLOTS, type BuildingKind, type Slot } from "./data/city.ts";
+import { ISLANDS } from "./data/archipelago.ts";
+import { RESOURCES, tierOf } from "./data/balance.ts";
+import { BRANCHES } from "./data/research.ts";
+import { advance } from "./game/advance.ts";
+import { assign, build, cancel, claim, learn, sail } from "./game/commands.ts";
+import { GOALS } from "./game/goals.ts";
 import { stockAt } from "./game/economy.ts";
 import { newGame, type GameState } from "./game/state.ts";
+import type { Place } from "./render/archipelago.ts";
 import type { Hour } from "./render/light.ts";
+import { Portraits } from "./render/portraits.ts";
 import { CityView, type Tiers } from "./render/view.ts";
-import { load, parse, save, SAVE_KEY } from "./save/save.ts";
-import { App, AWAY, type Absence, type Light, type UiActions, type UiState } from "./ui/app.tsx";
-import { Plaques } from "./ui/plaques.ts";
+import { load, newer, readDoc, save, SAVE_KEY, SAVE_VERSION } from "./save/save.ts";
+import { CloudSync } from "./save/sync.ts";
+import {
+  App,
+  AWAY,
+  usePortraits,
+  type Absence,
+  type Light,
+  type Screen,
+  type UiActions,
+  type UiState,
+} from "./ui/app.tsx";
+import { fly } from "./ui/flights.ts";
+import { IslandNames, Plaques } from "./ui/plaques.ts";
+import { play } from "./ui/sound.ts";
+import { amount, RESOURCE_NAMES } from "./ui/format.ts";
 import "./ui/style.css";
 
 declare global {
   interface Window {
     /** Debugging handle, used by scripts/essai. */
-    cyclades: { view: CityView; readonly game: GameState; select(id: string | null): void };
+    cyclades: { view: CityView; readonly game: GameState; select(id: string | null): void; go(screen: Screen): void };
   }
 }
 
@@ -25,8 +43,12 @@ const ui = document.querySelector<HTMLElement>("#ui")!;
 const touch = window.matchMedia("(pointer: coarse)").matches;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+const portraits = new Portraits();
+usePortraits(portraits);
 const view = new CityView(canvas, touch);
 const plaques = new Plaques(document.querySelector<HTMLElement>("#plaques")!, view, choose);
+const islands = document.querySelector<HTMLElement>("#islands")!;
+const names = new IslandNames(islands, view, chooseIsland);
 
 function readLight(): Light {
   const saved = localStorage.getItem(LIGHT_KEY);
@@ -44,6 +66,7 @@ function absence(before: GameState, from: number, after: GameState, now: number)
   if (now - from < AWAY) return null;
   return {
     lasted: now - from,
+    landed: before.voyages.filter((v) => v.returns <= now).length,
     citizens: after.population - before.population,
     built: (Object.keys(after.levels) as BuildingKind[])
       .filter((k) => after.levels[k] > before.levels[k])
@@ -55,22 +78,58 @@ function absence(before: GameState, from: number, after: GameState, now: number)
   };
 }
 
+/** Time of the last save this tab wrote or read. */
+let known = 0;
+
 function start(): UiState {
   const now = Date.now();
   const { state: saved, savedAt } = load(localStorage, now);
+  known = savedAt ?? 0;
   const game = advance(saved, now);
   return {
     game,
     now,
+    screen: "city",
     selected: null,
+    island: null,
     light: readLight(),
     absence: savedAt === null ? null : absence(saved, savedAt, game, now),
+    news: [],
     unsaved: false,
+    cloud: { status: "none" },
   };
 }
 
 const state = start();
+const cloud = new CloudSync(
+  localStorage,
+  {
+    now: Date.now,
+    current() {
+      tick();
+      return { v: SAVE_VERSION, state: state.game };
+    },
+    adopt(doc) {
+      const now = Date.now();
+      const loaded = readDoc(doc, now);
+      if (!loaded) return false;
+      state.game = advance(loaded.state, now);
+      state.now = now;
+      state.absence = absence(loaded.state, loaded.savedAt ?? now, state.game, now);
+      store();
+      refresh();
+      return true;
+    },
+    changed() {
+      state.cloud = cloud.view;
+      refresh();
+    },
+  },
+  { lost: known === 0 },
+);
+state.cloud = cloud.view;
 let hovered: Slot | null = null;
+let hoveredPlace: Place | null = null;
 
 function refresh(): void {
   const { game, now } = state;
@@ -80,18 +139,25 @@ function refresh(): void {
   const shown = hovered ?? state.selected;
   view.highlight(shown);
   plaques.refresh(game, now, shown?.id ?? null);
+  names.refresh(game, hoveredPlace ?? state.island);
+  view.highlightIsland(hoveredPlace ?? state.island);
   render(<App state={state} actions={actions} />, ui);
 }
 
 function store(): void {
-  state.unsaved = !save(localStorage, state.game, Date.now());
+  const now = Date.now();
+  state.unsaved = !save(localStorage, state.game, now);
+  known = now;
 }
 
 /** Runs a command at the current time, saves and redraws. */
 function act(command: (game: GameState, now: number) => GameState): void {
   tick();
-  state.game = command(state.game, state.now);
+  const before = state.game;
+  state.game = command(before, state.now);
   store();
+  // A refused command leaves the city as it was: nothing to send.
+  if (state.game !== before) cloud.edited();
   refresh();
 }
 
@@ -103,35 +169,135 @@ function tick(): boolean {
   // Back from a sleeping tab: same message as after closing the page.
   state.absence = absence(before, state.now, state.game, now) ?? state.absence;
   state.now = now;
-  for (const kind of Object.keys(before.levels) as BuildingKind[])
-    if (state.game.levels[kind] > before.levels[kind]) view.hop(kind);
+  if (!state.absence) {
+    for (const v of before.voyages)
+      if (v.returns <= now) {
+        play("done");
+        tell(`Retour de ${ISLANDS[v.island].name} : +${amount(v.amount)} ${RESOURCE_NAMES[v.resource]}`);
+      }
+    for (const kind of Object.keys(before.levels) as BuildingKind[])
+      if (state.game.levels[kind] > before.levels[kind]) celebrate(kind, state.game.levels[kind]);
+  }
   return state.game !== before;
 }
 
+let newsId = 0;
+/** A site ends in front of the player: petals, a word and the lyre. */
+function celebrate(kind: BuildingKind, level: number): void {
+  view.celebrate(kind);
+  play("done");
+  tell(`${BUILDINGS[kind].name}, niveau ${level}`);
+}
+
+function tell(text: string): void {
+  const id = ++newsId;
+  state.news = [...state.news, { id, text }];
+  setTimeout(() => {
+    state.news = state.news.filter((n) => n.id !== id);
+  }, 4500);
+}
+
+/** Where a building stands on the screen. */
+const spotOf = (kind: BuildingKind) =>
+  view.anchor(
+    SLOTS.find((s) => s.kind === kind)!,
+    1.5,
+  );
+
 const actions: UiActions = {
-  build: (kind) => act((game, now) => build(game, kind, now)),
-  cancel: (index) => act((game, now) => cancel(game, index, now)),
+  build(kind) {
+    const sites = state.game.queue.length;
+    act((game, now) => build(game, kind, now));
+    const site = state.game.queue.at(-1);
+    if (state.game.queue.length <= sites || !site) return;
+    play("build");
+    fly(portraits, site.paid, spotOf(kind));
+  },
+  cancel(index) {
+    const site = state.game.queue[index];
+    act((game, now) => cancel(game, index, now));
+    if (!site) return;
+    play("cancel");
+    fly(portraits, site.paid, spotOf(site.kind), true);
+  },
   assign: (job, count) => act((game, now) => assign(game, job, count, now)),
+  learn(branch) {
+    const step = state.game.research[branch];
+    act((game, now) => learn(game, branch, now));
+    if (state.game.research[branch] === step) return;
+    play("done");
+    tell(`Découverte : ${BRANCHES[branch].techs[step].name}`);
+  },
+  sail(island, gives, count) {
+    const out = state.game.voyages.length;
+    act((game, now) => sail(game, island, gives, count, now));
+    if (state.game.voyages.length <= out) return;
+    play("build");
+    fly(portraits, { [gives]: count }, view.islandAnchor("home"));
+  },
+  claim() {
+    const goal = GOALS[state.game.goals];
+    const card = document.querySelector(".goal .reward")?.getBoundingClientRect();
+    act((game, now) => claim(game, now));
+    if (!card || GOALS[state.game.goals] === goal) return;
+    play("done");
+    fly(portraits, goal.reward, { x: card.left + 40, y: card.top + 10 }, true);
+  },
+  go,
+  chooseIsland,
   setLight(light) {
     state.light = light;
     localStorage.setItem(LIGHT_KEY, light);
     refresh();
   },
-  select: (kind) => choose(SLOTS.find((s) => s.kind === kind && kind !== null) ?? null),
+  select(kind) {
+    go("city");
+    choose(SLOTS.find((s) => s.kind === kind && kind !== null) ?? null);
+  },
+  cloudLink: () => void cloud.link(),
+  cloudClaim: (code) => cloud.claim(code),
+  cloudChoose: (keep) => void cloud.choose(keep),
   closeAbsence() {
     state.absence = null;
     refresh();
   },
   restart() {
-    state.selected = null;
+    state.selected = state.island = null;
+    go("city");
+    cloud.forget();
     act((_, now) => newGame(now));
   },
 };
 
+function go(screen: Screen): void {
+  if (screen === state.screen) return;
+  state.screen = screen;
+  state.selected = null;
+  hovered = hoveredPlace = null;
+  const out = screen === "archipelago";
+  view.sail(out);
+  islands.hidden = !out;
+  document.querySelector<HTMLElement>("#plaques")!.hidden = screen !== "city";
+  play("tap");
+  refresh();
+}
+
+function chooseIsland(place: Place | null): void {
+  if (place === "home") return go("city");
+  state.island = place;
+  hoveredPlace = null;
+  view.focusIsland(place);
+  if (place) play("tap");
+  refresh();
+}
+
 function choose(slot: Slot | null): void {
   state.selected = slot;
   hovered = null;
-  if (slot) view.focus(slot);
+  if (slot) {
+    view.focus(slot);
+    play("tap");
+  }
   refresh();
 }
 
@@ -142,10 +308,19 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 canvas.addEventListener("pointerup", (e) => {
   if (!press || e.button !== 0 || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) return;
-  choose(view.pick(e.clientX, e.clientY));
+  if (state.screen === "archipelago") chooseIsland(view.pickIsland(e.clientX, e.clientY));
+  else choose(view.pick(e.clientX, e.clientY));
 });
 canvas.addEventListener("pointermove", (e) => {
   if (e.pointerType !== "mouse" || e.buttons) return;
+  if (state.screen === "archipelago") {
+    const place = view.pickIsland(e.clientX, e.clientY);
+    if (place === hoveredPlace) return;
+    hoveredPlace = place;
+    canvas.style.cursor = place ? "pointer" : "grab";
+    refresh();
+    return;
+  }
   const slot = view.pick(e.clientX, e.clientY);
   if (slot === hovered) return;
   hovered = slot;
@@ -153,24 +328,37 @@ canvas.addEventListener("pointermove", (e) => {
   refresh();
 });
 canvas.addEventListener("pointerleave", () => {
-  hovered = null;
+  hovered = hoveredPlace = null;
   refresh();
 });
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (state.absence) actions.closeAbsence();
+  else if (state.screen === "archipelago" && state.island) chooseIsland(null);
+  else if (state.screen !== "city") go("city");
   else choose(null);
 });
 window.addEventListener("resize", () => view.resize());
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) store();
+  if (document.hidden) {
+    store();
+    void cloud.push();
+  } else void cloud.check();
 });
-window.addEventListener("pagehide", store);
+window.addEventListener("pagehide", () => {
+  store();
+  void cloud.push();
+});
+// Another device may be playing the same city.
+setInterval(() => {
+  if (!document.hidden) void cloud.check();
+}, 60_000);
 // Another tab of the game played: follow it, so the older state never overwrites the newer one.
 window.addEventListener("storage", (e) => {
-  if (e.key !== SAVE_KEY || e.newValue === null) return;
-  const loaded = parse(e.newValue, Date.now());
-  if (loaded) state.game = loaded.state;
+  const loaded = e.key === SAVE_KEY ? newer(localStorage, known, Date.now()) : null;
+  if (!loaded) return;
+  state.game = loaded.state;
+  known = loaded.savedAt!;
 });
 
 let last = 0;
@@ -190,8 +378,9 @@ function loop(now: number): void {
     saved = now;
     store();
   }
-  view.frame(clock, dt);
-  plaques.place();
+  view.frame(clock, dt, state.game.voyages, state.now);
+  if (state.screen === "city") plaques.place();
+  names.place();
   requestAnimationFrame(loop);
 }
 
@@ -201,6 +390,8 @@ window.cyclades = {
     return state.game;
   },
   select: (id) => choose(view.slot(id)),
+  go,
 };
 refresh();
+void cloud.check();
 requestAnimationFrame(loop);

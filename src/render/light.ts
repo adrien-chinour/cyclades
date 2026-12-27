@@ -78,7 +78,7 @@ export class Daylight {
   private target: Mood = MOODS.matin;
   private night = 0;
 
-  constructor(scene: THREE.Scene, shadowSize: number) {
+  constructor(scene: THREE.Scene, shadowSize: number, lamps: readonly (readonly [number, number, number])[]) {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     this.sun.shadow.bias = -0.0006;
@@ -87,13 +87,7 @@ export class Daylight {
     this.sun.target.position.set(0, 0, -14);
     scene.add(this.sun, this.sun.target, this.fill, sky(this.zenith, this.horizon));
     scene.fog = this.fog;
-    for (const [x, y, z] of [
-      [0, 3.4, 1],
-      [1, 7, -8],
-      [-9.6, 13.5, -20],
-      [11, 4, 5],
-      [4, 3.5, 12],
-    ]) {
+    for (const [x, y, z] of lamps) {
       const lamp = new THREE.PointLight(0xffa24d, 0, 15, 1.6);
       lamp.position.set(x, y, z);
       this.lamps.push(lamp);

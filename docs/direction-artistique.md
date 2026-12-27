@@ -44,7 +44,27 @@ Passants, navires, barques, mouettes, moulins : mouvements lents. Le réglage sy
 
 ## Interface
 
+Choix de l'utilisateur du 2026-12-27 : une interface **sombre**. Deux essais ont été écartés avant : l'interface plate
+(trop basique), puis les objets en marbre et bois peint. Référence retenue : la céramique à figures rouges, vernis noir,
+ivoire et un seul accent, la terre cuite. Surfaces planes, aucune texture ; la couleur vient du monde en 3D.
+
+| Élément | Rôle |
+|---|---|
+| Bloc flottant du haut | réserves, débits, habitants, bonheur ; les biens d'outre-mer apparaissent avec le port |
+| Colonne de gauche | objectif en cours, puis chantiers (cité) ou navires (archipel) |
+| Barre des écrans | Cité, Archipel, Recherche, Menu ; une pastille compte ce qui attend le joueur |
+| Panneau de droite | bâtiment ou île : vue 3D sur fond noir, effets, prix, action |
+| Terre cuite pleine | ce qu'on peut faire maintenant : une seule action principale par panneau |
+| Brun sombre | action secondaire, ou action impossible pour l'instant |
+
+- Icônes et vues de bâtiments : rendus 3D des modèles du jeu (`render/portraits.ts`).
+- Dépenser fait voler les ressources de la barre au bâtiment ; annuler ou recevoir une récompense les fait revenir.
+- Fin de chantier : annonce, pluie de pétales, arpège de lyre. Sons synthétisés (`ui/sound.ts`), coupables dans le menu.
 - Titres en GFS Didot, didone de la Greek Font Society ; texte en Commissioner.
-- Panneaux couleur chaux, opaques, liseré de tuile ; sélection en bleu égéen. La cité reste visible.
-- Pastilles au-dessus des bâtiments : niveau, verte quand l'amélioration est possible, safran pendant le chantier.
-- Cibles tactiles d'au moins 40 px dans les panneaux.
+- Sur mobile, barre des écrans en bas ; un panneau ouvert masque la colonne de gauche pour laisser voir son sujet.
+- Cibles tactiles d'au moins 40 px dans les panneaux. « Réduire les animations » supprime envols et apparitions.
+
+## Archipel
+
+Deuxième scène, même style : sept îles vues de haut, chacune avec sa roche (marbre blanc à Naxos, soufre jaune à Milos,
+cratère sombre à Théra). Les navires en mer suivent leur route en temps réel.

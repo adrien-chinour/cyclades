@@ -4,7 +4,9 @@ import type { BuildingKind } from "../data/city.ts";
 import { mulberry32 } from "../core/rng.ts";
 import { advance } from "./advance.ts";
 import { play } from "./bot.ts";
-import { assign, build, cancel, offer } from "./commands.ts";
+import { assign, build, cancel, claim, deal, fleet, holdOf, learn, offer, sail } from "./commands.ts";
+import { GOALS } from "./goals.ts";
+import { BRANCHES, BRANCH_IDS, TECH_COST } from "../data/research.ts";
 import { economy, HOUR, stockAt } from "./economy.ts";
 import { newGame, type GameState } from "./state.ts";
 
@@ -15,7 +17,7 @@ function town(extra: Partial<GameState> = {}): GameState {
   return {
     ...s,
     population: 90,
-    stocks: { wood: 3000, wine: 400, gold: 800, science: 0 },
+    stocks: { wood: 3000, wine: 400, gold: 800, science: 0, marble: 100, crystal: 100, sulphur: 100 },
     levels: {
       ...s.levels,
       palace: 5,
@@ -26,6 +28,7 @@ function town(extra: Partial<GameState> = {}): GameState {
       market: 2,
       temple: 2,
       academy: 3,
+      harbor: 3,
     },
     workers: { wood: 30, wine: 4, science: 18 },
     ...extra,
@@ -37,7 +40,9 @@ describe("le temps", () => {
     const rng = mulberry32(1);
     let queued = build(build(build(town(), "palace", 0), "tavern", 0), "sawmill", 0);
     expect(queued.queue).toHaveLength(3);
-    for (const start of [newGame(0), town(), town({ workers: { wood: 10, wine: 0, science: 20 } }), queued]) {
+    const atSea = sail(sail(town(), "syros", "wine", 50, 0), "milos", "wood", 300, 0);
+    expect(atSea.voyages).toHaveLength(2);
+    for (const start of [newGame(0), town(), atSea, town({ workers: { wood: 10, wine: 0, science: 20 } }), queued]) {
       const end = 60 * HOUR;
       let small = start;
       for (let t = 0; t < end; t += rng() * 20 * MIN) small = advance(small, t);
@@ -79,7 +84,7 @@ describe("les chantiers", () => {
     expect(offer(poor, "palace", 0)).toMatchObject({ refusal: "cost", missing: { wood: 118 } });
     expect(build(poor, "palace", 0).queue).toEqual([]);
     expect(offer(newGame(0), "sawmill", 0).refusal).toBe("palace");
-    expect(offer(newGame(0), "harbor", 0).refusal).toBe("later");
+    expect(offer(newGame(0), "shipyard", 0).refusal).toBe("later");
     const full = build(build(build(town(), "palace", 0), "tavern", 0), "market", 0);
     expect(offer(full, "temple", 0).refusal).toBe("queue");
     expect(offer(town({ levels: { ...town().levels, warehouse: 0 } }), "palace", 0).refusal).toBe("warehouse");
@@ -99,7 +104,7 @@ describe("les chantiers", () => {
     for (const kind of Object.keys(SPECS) as BuildingKind[])
       for (let level = 2; level <= MAX_LEVEL; level++) {
         const cost = costOf(kind, level);
-        for (const r of ["wood", "wine"] as Resource[])
+        for (const r of ["wood", "wine", "marble", "crystal", "sulphur"] as Resource[])
           expect(cost[r] ?? 0, `${kind} ${level}`).toBeLessThanOrEqual(capacity(level - 1));
       }
   });
@@ -139,6 +144,69 @@ describe("les habitants", () => {
     expect(e.rates.gold).toBeGreaterThanOrEqual(0);
     expect(e.paid).toBeLessThanOrEqual(1);
     expect(stockAt(s, "gold", 100 * HOUR)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("la mer", () => {
+  it("un navire paie au départ et rapporte au retour, même réserve pleine", () => {
+    const s = town({ stocks: { ...town().stocks, marble: capacity(5) } });
+    const { price, time } = deal(s, "naxos", "wood", 0);
+    const gone = sail(s, "naxos", "wood", 200, 0);
+    const bought = Math.floor(200 * price);
+    expect(gone.stocks.wood).toBe(s.stocks.wood - 200);
+    expect(stockAt(advance(gone, time - 1), "marble", time - 1)).toBe(capacity(5));
+    const back = advance(gone, time);
+    expect(back.voyages).toEqual([]);
+    expect(back.trips.naxos).toBe(1);
+    expect(stockAt(back, "marble", time + HOUR)).toBe(capacity(5) + bought);
+    expect(deal(back, "naxos", "wood", time).price).toBeGreaterThan(price);
+  });
+
+  it("refuse sans navire libre, sans port assez grand ou sans la bonne marchandise", () => {
+    let s = town();
+    expect(sail(s, "thera", "wine", 50, 0)).toBe(s);
+    expect(sail(s, "syros", "wood", 50, 0)).toBe(s);
+    expect(sail(newGame(0), "syros", "gold", 50, 0).voyages).toEqual([]);
+    for (let i = 0; i < 5; i++) s = sail(s, "delos", "wood", 100, 0);
+    expect(s.voyages).toHaveLength(fleet(s));
+    expect(sail(town(), "delos", "wood", 1e9, 0).stocks.wood).toBe(3000 - holdOf(town()));
+  });
+});
+
+describe("la recherche", () => {
+  it("se paie en science, dans l’ordre, et change les règles", () => {
+    const s = town({ stocks: { ...town().stocks, science: TECH_COST[0] } });
+    const wiser = learn(s, "economy", 0);
+    expect(wiser.stocks.science).toBe(0);
+    expect(economy(wiser).rates.wood).toBeCloseTo(economy(s).rates.wood * 1.15);
+    expect(learn(wiser, "economy", 0).research.economy).toBe(1);
+  });
+
+  it("allonge la file et réduit prix et durées ; l’annulation rend le prix payé", () => {
+    const all = Object.fromEntries(BRANCH_IDS.map((b) => [b, BRANCHES[b].techs.length])) as GameState["research"];
+    const s = town({ research: all });
+    expect(offer(s, "market", 0).cost.wood).toBe(Math.round(costOf("market", 3).wood! * 0.9));
+    expect(offer(s, "market", 0).time).toBeLessThan(offer(town(), "market", 0).time);
+    let busy = s;
+    for (const kind of ["market", "temple", "academy", "winepress"] as BuildingKind[]) busy = build(busy, kind, 0);
+    expect(busy.queue).toHaveLength(4);
+    for (let i = 0; i < 4; i++) busy = cancel(busy, 0, 0);
+    expect(busy.stocks).toEqual(s.stocks);
+  });
+});
+
+describe("les objectifs", () => {
+  it("ne récompensent qu’une fois, et seulement quand ils sont atteints", () => {
+    const s = newGame(0);
+    expect(claim(s, 0)).toBe(s);
+    const done = claim({ ...s, levels: { ...s.levels, warehouse: 1 } }, 0);
+    expect(done.goals).toBe(1);
+    expect(done.stocks.wood).toBe(s.stocks.wood + GOALS[0].reward.wood!);
+    expect(claim(done, 0).goals).toBe(1);
+  });
+
+  it("sont tous atteints par un joueur assidu", () => {
+    expect(play(5, 6 * 24 * 60).state.goals).toBe(GOALS.length);
   });
 });
 

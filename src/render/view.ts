@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { clamp } from "../core/math.ts";
+import { heightAt } from "../data/relief.ts";
+import type { Voyage } from "../game/state.ts";
+import { ArchipelagoView, type Place } from "./archipelago.ts";
 import { SLOTS, type BuildingKind, type Slot, type Tier } from "../data/city.ts";
 import { buildBuilding, buildScaffold, house } from "./buildings.ts";
 import { C, dispose, Model } from "./kit.ts";
@@ -9,11 +12,22 @@ import { Daylight, type Hour } from "./light.ts";
 import { buildNature } from "./nature.ts";
 import { buildFarIslands, buildSea, type Sea } from "./sea.ts";
 import { houseSpots, type Ground, type Spot } from "./settle.ts";
+import { Petals } from "./petals.ts";
 import { buildStreets, buildTerrain, groundProbe } from "./terrain.ts";
 
 export type Tiers = Record<BuildingKind, Tier>;
 
 const MAX_HOUSES = 62;
+/** Lanterns of the city, lit at night. */
+const LAMPS: readonly (readonly [number, number, number])[] = [
+  [0, 3.4, 1],
+  [1, 7, -8],
+  [-9.6, 13.5, -20],
+  [11, 4, 5],
+  [4, 3.5, 12],
+];
+/** Shadows move slowly: redrawing them one frame in three is enough. */
+const SHADOW_EVERY = 3;
 
 /** The city in 3D: owns the renderer, the camera and the scene. Reads the state it is given, never changes it. */
 export class CityView {
@@ -29,6 +43,15 @@ export class CityView {
   private readonly buildings = new Map<string, { tier: Tier; root: THREE.Group }>();
   private readonly hits: THREE.Mesh[] = [];
   private readonly ring: THREE.Mesh;
+  private readonly petals = new Petals();
+  private readonly canvas: HTMLCanvasElement;
+  private hour: Hour = "matin";
+  /** Built on the first visit. */
+  private archipelago: ArchipelagoView | null = null;
+  private atSea = false;
+  private readonly sharpest: number;
+  private frames = 0;
+  private slow = 0;
   private houses: THREE.Group | null = null;
   private houseCount = -1;
   private work: { id: string; root: THREE.Group } | null = null;
@@ -39,7 +62,10 @@ export class CityView {
 
   constructor(canvas: HTMLCanvasElement, touch: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, touch ? 1.75 : 2));
+    this.canvas = canvas;
+    this.sharpest = Math.min(window.devicePixelRatio, touch ? 1.75 : 2);
+    this.renderer.setPixelRatio(this.sharpest);
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -48,7 +74,7 @@ export class CityView {
     const terrain = buildTerrain();
     this.ground = groundProbe(terrain);
     this.spots = houseSpots(this.ground, MAX_HOUSES);
-    this.sea = buildSea();
+    this.sea = buildSea(heightAt);
     this.life = buildLife(this.ground);
     const taken = [...this.spots, ...MILLS.map((m) => ({ ...m, y: 0 }))];
     this.scene.add(
@@ -59,7 +85,7 @@ export class CityView {
       buildFarIslands(),
       this.life.group,
     );
-    this.daylight = new Daylight(this.scene, touch ? 2048 : 4096);
+    this.daylight = new Daylight(this.scene, touch ? 2048 : 4096, LAMPS);
 
     for (const slot of SLOTS) {
       const hit = new THREE.Mesh(
@@ -76,6 +102,7 @@ export class CityView {
       new THREE.MeshBasicMaterial({ color: 0xffd166, toneMapped: false }),
     );
     this.ring.visible = false;
+    this.scene.add(this.petals.mesh);
     this.scene.add(this.ring);
 
     this.controls = new MapControls(this.camera, canvas);
@@ -112,12 +139,19 @@ export class CityView {
 
   /** Glides to a slot, kept in the upper half of a tall screen where the panel does not cover it. */
   focus(slot: Slot): void {
-    this.glide = new THREE.Vector3(slot.x, slot.y, slot.z + (this.camera.aspect < 0.9 ? 9 : 1));
+    const far = this.controls.getDistance();
+    // Within the bounds of `frame`, or the glide would never arrive.
+    this.glide = new THREE.Vector3(slot.x, slot.y, Math.min(36, slot.z + (this.camera.aspect < 0.9 ? far * 0.2 : 1)));
   }
 
   /** Ends the running transitions at once, for screenshots. */
   settle(): void {
     this.daylight.snap();
+    this.archipelago?.settle();
+    // An update without damping drops the inertia left by the last gesture.
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = true;
     if (this.glide) {
       this.camera.position.add(this.glide).sub(this.controls.target);
       this.controls.target.copy(this.glide);
@@ -131,9 +165,35 @@ export class CityView {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.archipelago?.resize(w / h);
+  }
+
+  /** Switches between the city and the map of the islands. */
+  sail(out: boolean): void {
+    if (out === this.atSea) return;
+    if (!this.archipelago) {
+      this.archipelago = new ArchipelagoView(this.canvas);
+      this.archipelago.setHour(this.hour);
+      this.archipelago.settle();
+      this.archipelago.resize(this.camera.aspect);
+    }
+    this.atSea = out;
+    this.controls.enabled = !out;
+    this.archipelago.active = out;
+    this.frames = 0;
+  }
+
+  focusIsland(place: Place | null): void {
+    this.archipelago?.focus(place);
+  }
+
+  highlightIsland(place: Place | null): void {
+    this.archipelago?.highlight(place);
   }
 
   setHour(hour: Hour): void {
+    this.hour = hour;
+    this.archipelago?.setHour(hour);
     this.daylight.set(hour);
   }
 
@@ -177,11 +237,12 @@ export class CityView {
     this.work = { id: slot.id, root };
   }
 
-  /** A building just gained a level: it hops, even when its look does not change. */
-  hop(kind: BuildingKind): void {
+  /** A building just gained a level: it hops, under a shower of petals. */
+  celebrate(kind: BuildingKind): void {
     const slot = SLOTS.find((s) => s.kind === kind);
     const root = slot && this.buildings.get(slot.id)?.root;
     if (root && !this.rising.has(root)) this.rising.set(root, 0.6);
+    if (slot) this.petals.burst(slot.x, slot.y + 3, slot.z);
   }
 
   private drop(root: THREE.Group): void {
@@ -190,13 +251,20 @@ export class CityView {
     dispose(root);
   }
 
+  /** Island under a screen point, or null. */
+  pickIsland(px: number, py: number): Place | null {
+    return this.archipelago?.pick(new THREE.Raycaster(), pointer(px, py)) ?? null;
+  }
+
+  /** Screen position of an island's name, in CSS pixels. */
+  islandAnchor(place: Place): { x: number; y: number } {
+    return onScreen(this.archipelago?.anchor(place) ?? new THREE.Vector3());
+  }
+
   /** Slot under a screen point, or null. */
   pick(px: number, py: number): Slot | null {
     const ray = new THREE.Raycaster();
-    ray.setFromCamera(
-      new THREE.Vector2((px / window.innerWidth) * 2 - 1, 1 - (py / window.innerHeight) * 2),
-      this.camera,
-    );
+    ray.setFromCamera(pointer(px, py), this.camera);
     const hit = ray.intersectObjects(this.hits, false)[0];
     return hit ? (hit.object.userData.slot as Slot) : null;
   }
@@ -214,15 +282,32 @@ export class CityView {
 
   /** Screen position of the label above a slot, in CSS pixels. */
   anchor(slot: Slot, lift = 4.6): { x: number; y: number } {
-    const p = new THREE.Vector3(slot.x, slot.y + lift, slot.z).project(this.camera);
-    return { x: ((p.x + 1) / 2) * window.innerWidth, y: ((1 - p.y) / 2) * window.innerHeight };
+    return onScreen(new THREE.Vector3(slot.x, slot.y + lift, slot.z).project(this.camera));
   }
 
-  /** Draws a frame; `t` and `dt` in seconds. */
-  frame(t: number, dt: number): void {
+  /** Gives up some sharpness when the machine cannot follow, and says no more about it. */
+  private adapt(dt: number): void {
+    // Long pauses are a sleeping tab or a scene being built, not a slow machine.
+    if (dt < 0.09) this.slow += dt > 0.024 ? 1 : -1;
+    this.slow = clamp(this.slow, 0, 50);
+    const ratio = this.renderer.getPixelRatio();
+    if (this.slow < 50 || ratio <= this.sharpest * 0.6) return;
+    this.slow = 0;
+    this.renderer.setPixelRatio(Math.max(this.sharpest * 0.6, ratio - this.sharpest * 0.15));
+  }
+
+  /** Draws a frame; `t` and `dt` in seconds, `now` in game time. */
+  frame(t: number, dt: number, voyages: readonly Voyage[], now: number): void {
+    this.adapt(dt);
+    if (this.frames++ % SHADOW_EVERY === 0) this.renderer.shadowMap.needsUpdate = true;
+    if (this.atSea) {
+      this.archipelago!.frame(this.renderer, voyages, now, t, dt);
+      return;
+    }
     this.sea.time.value = t;
     this.life.update(t);
     this.daylight.update(dt);
+    this.petals.update(dt);
     for (const [root, age] of this.rising) {
       const k = clamp(age + dt / 0.55, 0, 1);
       // Small overshoot, like a piece set down on the model.
@@ -241,7 +326,7 @@ export class CityView {
       if (move.length() < 0.002) this.glide = null;
     }
 
-    target.set(clamp(target.x, -40, 40), clamp(target.y, 0, 12), clamp(target.z, -40, 24));
+    target.set(clamp(target.x, -40, 40), clamp(target.y, 0, 12), clamp(target.z, -40, 36));
     this.controls.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -251,6 +336,13 @@ export class CityView {
     return { calls, triangles };
   }
 }
+
+const pointer = (px: number, py: number): THREE.Vector2 =>
+  new THREE.Vector2((px / window.innerWidth) * 2 - 1, 1 - (py / window.innerHeight) * 2);
+const onScreen = (p: THREE.Vector3): { x: number; y: number } => ({
+  x: ((p.x + 1) / 2) * window.innerWidth,
+  y: ((1 - p.y) / 2) * window.innerHeight,
+});
 
 function buildHouses(ground: Ground, spots: Spot[]): THREE.Group {
   const m = new Model(60);

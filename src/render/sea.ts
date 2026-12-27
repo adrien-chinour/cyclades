@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { heightAt } from "../data/relief.ts";
 import { mulberry32 } from "../core/rng.ts";
 
 export interface Sea {
@@ -12,7 +11,7 @@ export const swell = (x: number, z: number, t: number): number =>
   Math.sin(x * 0.55 + t * 0.9) * 0.05 + Math.sin(z * 0.7 - t * 0.7 + x * 0.2) * 0.05;
 
 /** Faceted sea: fine around the island, stretched to the horizon, coloured by the depth below. */
-export function buildSea(): Sea {
+export function buildSea(heightAt: (x: number, z: number) => number): Sea {
   const n = 170;
   const rng = mulberry32(3);
   const reach = (u: number): number => u * 74 + Math.sign(u) * Math.max(0, Math.abs(u) - 0.72) ** 2 * 5200;

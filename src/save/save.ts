@@ -1,14 +1,36 @@
-import { newGame, type GameState } from "../game/state.ts";
+import { costOf, type Cost } from "../data/balance.ts";
+import { newGame, type GameState, type Site } from "../game/state.ts";
 import { shift } from "../game/advance.ts";
 
 export const SAVE_KEY = "cyclades.save";
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type Doc = { v: number; savedAt: number; state: unknown };
 
+/** Version 1 had neither discount nor goods from other islands. */
+const V1_COST = ({ kind, level }: Site): Cost => {
+  const { wood, wine, gold } = costOf(kind, level);
+  return Object.fromEntries(Object.entries({ wood, wine, gold }).filter(([, price]) => price !== undefined));
+};
+
 /** `MIGRATIONS[n]` turns the state of version n into version n + 1. */
-const MIGRATIONS: Record<number, (state: unknown) => unknown> = {};
+const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
+  // Research, voyages, objectives, three more goods; a site remembers what was paid.
+  1: (old) => {
+    const s = old as GameState;
+    const { stocks, research, voyages, trips, goals } = newGame(0);
+    return {
+      ...s,
+      stocks: { ...stocks, ...s.stocks },
+      queue: s.queue.map((site) => ({ ...site, paid: V1_COST(site) })),
+      research,
+      voyages,
+      trips,
+      goals,
+    };
+  },
+};
 
 export interface Loaded {
   state: GameState;
@@ -25,10 +47,17 @@ function looksRight(value: unknown, model: unknown): boolean {
   return Object.entries(model).every(([key, m]) => looksRight((value as Record<string, unknown>)[key], m));
 }
 
-/** Reads a saved document. Null when it is damaged or comes from a newer game. */
-export function parse(text: string, now: number): Loaded | null {
+function parse(text: string, now: number): Loaded | null {
   try {
-    const doc = JSON.parse(text) as Doc;
+    return readDoc(JSON.parse(text) as Doc, now);
+  } catch {
+    return null;
+  }
+}
+
+/** Reads a saved document. Null when it is damaged or comes from a newer game. */
+export function readDoc(doc: Doc, now: number): Loaded | null {
+  try {
     if (!(doc.v <= SAVE_VERSION)) return null;
     let state = doc.state;
     for (let v = doc.v; v < SAVE_VERSION; v++) state = MIGRATIONS[v](state);
@@ -50,6 +79,16 @@ export function load(store: Store, now: number): Loaded {
   if (loaded) return loaded;
   store.setItem(`${SAVE_KEY}.illisible.${now}`, text);
   return { state: newGame(now), savedAt: null };
+}
+
+/**
+ * The save in the store, if it is newer than `known`. Storage events may arrive late (the page that was just
+ * reloaded still announces its last write), so what they carry is never trusted.
+ */
+export function newer(store: Store, known: number, now: number): Loaded | null {
+  const text = store.getItem(SAVE_KEY);
+  const loaded = text === null ? null : parse(text, now);
+  return loaded?.savedAt && loaded.savedAt > known ? loaded : null;
 }
 
 /** False when the browser refuses to store (private mode, full disk). */

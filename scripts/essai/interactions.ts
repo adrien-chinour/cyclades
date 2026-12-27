@@ -30,6 +30,12 @@ assert.deepEqual(
   ["warehouse"],
 );
 
+// The camera must have stopped for the tablet to hold still.
+await page.keyboard.press("Escape");
+await page.evaluate(() => {
+  window.cyclades.view.settle();
+  window.cyclades.view.home();
+});
 await page.click('.plaque:has-text("Scierie")');
 assert.equal(await page.textContent(".panel h2"), "Scierie");
 await page.click('button:text-is("Max")');
@@ -43,7 +49,10 @@ await page.addInitScript(() => {
   const by = 2 * 3_600_000;
   doc.savedAt -= by;
   doc.state.at -= by;
-  doc.state.siteEnds -= by;
+  // The slow renderer may have let the site finish already: put it back at work.
+  doc.state.levels.warehouse = 0;
+  doc.state.queue = [{ kind: "warehouse", level: 1, duration: 20_000, paid: {} }];
+  doc.state.siteEnds = doc.savedAt + 10_000;
   localStorage.setItem("cyclades.save", JSON.stringify(doc));
 });
 await page.reload();
@@ -54,6 +63,39 @@ assert.equal(back.levels.warehouse, 1);
 assert.equal(back.workers.wood, 14);
 await page.keyboard.press("Escape");
 assert.equal(await page.locator(".welcome").count(), 0);
+
+// The first objective is reached: its reward adds up.
+await page.click('.goal button:text-is("Récupérer")');
+assert.equal((await game()).goals, 1);
+
+// A discovery, then a voyage, on a city that can afford them.
+await page.addInitScript(() => {
+  if (sessionStorage.getItem("riche")) return;
+  sessionStorage.setItem("riche", "1");
+  const doc = JSON.parse(localStorage.getItem("cyclades.save")!);
+  Object.assign(doc.state.levels, { harbor: 1, academy: 1 });
+  Object.assign(doc.state.stocks, { science: 60, wine: 100 });
+  localStorage.setItem("cyclades.save", JSON.stringify(doc));
+});
+await page.reload();
+await page.waitForFunction(() => window.cyclades?.game.levels.harbor === 1);
+await page.click('.dock button:has-text("Recherche")');
+await page.click(".branches section:first-child .act");
+assert.equal((await game()).research.economy, 1);
+await page.click('.dock button:has-text("Archipel")');
+await page.click('.island-name:text-is("Naxos")');
+assert.match((await page.textContent(".panel"))!, /Trop loin pour ton port/);
+// Closing the panel brings the whole archipelago back.
+await page.keyboard.press("Escape");
+assert.equal(await page.locator(".panel").count(), 0);
+await page.evaluate(() => window.cyclades.view.settle());
+await page.click('.island-name:text-is("Syros")');
+await page.click('.panel button:text-is("Envoyer un navire")');
+const [voyage] = (await game()).voyages;
+assert.equal(voyage.island, "syros");
+assert.ok(voyage.amount > 0);
+await page.waitForSelector('.fleet:has-text("Syros")');
+await page.click('.dock button:has-text("Cité")');
 
 await page.click('button[aria-label="Menu"]');
 await page.click("text=Nouvelle partie");

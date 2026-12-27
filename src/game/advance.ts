@@ -1,10 +1,8 @@
-import type { Job, Resource } from "../data/balance.ts";
+import { RESOURCES, type Job, type Resource } from "../data/balance.ts";
 import { economy, HOUR, idleCitizens, stockAt, type Economy } from "./economy.ts";
 import type { GameState } from "./state.ts";
 
-export const RESOURCES: readonly Resource[] = ["wood", "wine", "gold", "science"];
-
-type Event = { at: number; what: "built" | "citizen" | "empty"; resource?: Resource };
+type Event = { at: number; what: "built" | "citizen" | "empty" | "landed"; resource?: Resource };
 
 function nextEvent(s: GameState, e: Economy): Event {
   let next: Event = { at: Infinity, what: "built" };
@@ -12,6 +10,7 @@ function nextEvent(s: GameState, e: Economy): Event {
     if (event.at < next.at) next = event;
   };
   if (s.queue.length) offer({ at: s.siteEnds, what: "built" });
+  for (const voyage of s.voyages) offer({ at: voyage.returns, what: "landed" });
   for (const resource of ["wine", "gold"] as const)
     if (e.rates[resource] < 0)
       offer({ at: s.at + (s.stocks[resource] / -e.rates[resource]) * HOUR, what: "empty", resource });
@@ -52,6 +51,13 @@ function apply(s: GameState, event: Event, e: Economy): void {
     s.population += Math.sign(e.migration);
     s.growth = 0;
     relieve(s);
+  } else if (event.what === "landed") {
+    const voyage = s.voyages.splice(
+      s.voyages.findIndex((v) => v.returns === event.at),
+      1,
+    )[0];
+    s.stocks[voyage.resource] += voyage.amount;
+    s.trips[voyage.island]++;
   } else {
     const site = s.queue.shift()!;
     s.levels[site.kind] = site.level;
@@ -79,5 +85,10 @@ export function advance(state: GameState, now: number): GameState {
 
 /** Moves the whole game in time, for a device clock that was wrong when it was saved. */
 export function shift(state: GameState, by: number): GameState {
-  return { ...state, at: state.at + by, siteEnds: state.siteEnds + by };
+  return {
+    ...state,
+    at: state.at + by,
+    siteEnds: state.siteEnds + by,
+    voyages: state.voyages.map((v) => ({ ...v, leaves: v.leaves + by, returns: v.returns + by })),
+  };
 }
