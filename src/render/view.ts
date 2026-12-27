@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { clamp } from "../core/math.ts";
-import { SHOWCASE, SLOTS, type BuildingKind, type Slot, type Tier } from "../data/city.ts";
-import { buildBuilding, house } from "./buildings.ts";
+import { SLOTS, type BuildingKind, type Slot, type Tier } from "../data/city.ts";
+import { buildBuilding, buildScaffold, house } from "./buildings.ts";
 import { C, dispose, Model } from "./kit.ts";
 import { buildLife, MILLS, type Life } from "./life.ts";
 import { Daylight, type Hour } from "./light.ts";
@@ -13,7 +13,7 @@ import { buildStreets, buildTerrain, groundProbe } from "./terrain.ts";
 
 export type Tiers = Record<BuildingKind, Tier>;
 
-const MAX_HOUSES = SHOWCASE.cite.houses;
+const MAX_HOUSES = 62;
 
 /** The city in 3D: owns the renderer, the camera and the scene. Reads the state it is given, never changes it. */
 export class CityView {
@@ -31,6 +31,7 @@ export class CityView {
   private readonly ring: THREE.Mesh;
   private houses: THREE.Group | null = null;
   private houseCount = -1;
+  private work: { id: string; root: THREE.Group } | null = null;
   /** Where the camera is gliding to, if it is. */
   private glide: THREE.Vector3 | null = null;
   /** Buildings that just changed, growing from the ground. */
@@ -99,7 +100,7 @@ export class CityView {
   /** Default framing: the bay in front, the acropolis at the back, whatever the screen shape. */
   home(): void {
     const tall = this.camera.aspect < 0.9;
-    this.look(0, 1, tall ? -3 : -7.5, tall ? 112 : 90, 0.95);
+    this.look(0, 1, tall ? -9 : -7.5, tall ? 112 : 90, 0.95);
   }
 
   /** Points the camera at the ground (x, z) from `distance`. */
@@ -137,7 +138,9 @@ export class CityView {
   }
 
   /** Rebuilds only what differs from the last call. */
-  setCity(tiers: Tiers, houses: number): void {
+  setCity(tiers: Tiers, population: number, work: BuildingKind | null): void {
+    const houses = Math.min(MAX_HOUSES, Math.round(population / 5));
+    this.setWork(work);
     const first = this.buildings.size === 0;
     for (const slot of SLOTS) {
       const tier = slot.kind ? tiers[slot.kind] : 0;
@@ -158,6 +161,27 @@ export class CityView {
       this.scene.add(this.houses);
       this.life.setCrowd(8 + houses);
     }
+  }
+
+  /** Scaffolding around the building being worked on. */
+  private setWork(kind: BuildingKind | null): void {
+    const slot = SLOTS.find((s) => s.kind === kind && kind !== null);
+    if (this.work?.id === slot?.id) return;
+    if (this.work) this.drop(this.work.root);
+    this.work = null;
+    if (!slot) return;
+    const root = buildScaffold(slot.r);
+    root.position.set(slot.x, slot.y, slot.z);
+    root.rotation.y = slot.turn;
+    this.scene.add(root);
+    this.work = { id: slot.id, root };
+  }
+
+  /** A building just gained a level: it hops, even when its look does not change. */
+  hop(kind: BuildingKind): void {
+    const slot = SLOTS.find((s) => s.kind === kind);
+    const root = slot && this.buildings.get(slot.id)?.root;
+    if (root && !this.rising.has(root)) this.rising.set(root, 0.6);
   }
 
   private drop(root: THREE.Group): void {
@@ -189,8 +213,8 @@ export class CityView {
   }
 
   /** Screen position of the label above a slot, in CSS pixels. */
-  anchor(slot: Slot): { x: number; y: number } {
-    const p = new THREE.Vector3(slot.x, slot.y + 5.4, slot.z).project(this.camera);
+  anchor(slot: Slot, lift = 4.6): { x: number; y: number } {
+    const p = new THREE.Vector3(slot.x, slot.y + lift, slot.z).project(this.camera);
     return { x: ((p.x + 1) / 2) * window.innerWidth, y: ((1 - p.y) / 2) * window.innerHeight };
   }
 

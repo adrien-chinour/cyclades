@@ -7,12 +7,17 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
+import type { BuildingKind } from "../../src/data/city.ts";
+import { newGame, type GameState } from "../../src/game/state.ts";
+import { SAVE_KEY, SAVE_VERSION } from "../../src/save/save.ts";
 
 const URL = process.env.ESSAI_URL ?? "http://127.0.0.1:4173/";
 const OUT = process.env.ESSAI_OUT ?? "/tmp/cyclades-essai";
 
 const VIEWPORTS = {
   bureau: { viewport: { width: 1440, height: 810 }, deviceScaleFactor: 1 },
+  /** Small, for scenarios that need speed more than looks. */
+  geste: { viewport: { width: 900, height: 600 }, deviceScaleFactor: 0.5 },
   mobile: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
 } as const;
 
@@ -26,8 +31,40 @@ export async function launch(): Promise<Browser> {
   });
 }
 
-export async function open(browser: Browser, device: keyof typeof VIEWPORTS): Promise<Page> {
-  const page = await (await browser.newContext(VIEWPORTS[device])).newPage();
+/** A city with every playable building at `level`, and the citizens and stocks that go with it. */
+export function cityAt(level: number, population: number, extra: Partial<GameState> = {}): GameState {
+  const s = newGame(Date.now());
+  for (const kind of Object.keys(s.levels) as BuildingKind[])
+    if (!["harbor", "shipyard", "barracks"].includes(kind)) s.levels[kind] = level;
+  const wine = Math.min(8 * level, Math.round(population * 0.25));
+  return {
+    ...s,
+    population,
+    stocks: { wood: 200 * 1.6 ** level, wine: 100 * 1.6 ** level, gold: 90 * 1.7 ** level, science: 500 * level },
+    workers: { wood: Math.round(population * 0.3), wine, science: Math.min(5 * level, Math.round(population * 0.1)) },
+    ...extra,
+  };
+}
+
+/** Opens the game on a new browser profile, on `game` if given, last saved `away` milliseconds ago. */
+export async function open(
+  browser: Browser,
+  device: keyof typeof VIEWPORTS,
+  opts: { game?: GameState; away?: number; light?: string } = {},
+): Promise<Page> {
+  const context = await browser.newContext(VIEWPORTS[device]);
+  const doc =
+    opts.game && JSON.stringify({ v: SAVE_VERSION, savedAt: Date.now() - (opts.away ?? 0), state: opts.game });
+  await context.addInitScript(
+    ([key, save, light]) => {
+      if (sessionStorage.getItem("essai")) return;
+      sessionStorage.setItem("essai", "1");
+      if (save) localStorage.setItem(key, save);
+      localStorage.setItem("cyclades.light", light);
+    },
+    [SAVE_KEY, doc, opts.light ?? "matin"] as const,
+  );
+  const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());

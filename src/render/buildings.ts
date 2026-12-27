@@ -486,3 +486,24 @@ function freeSlot(m: Model, r: number): void {
   m.box(0.4, 0.09, 0.03, C.aegean, [0, 1, 0.12]);
   m.box(0.09, 0.4, 0.03, C.aegean, [0, 0.85, 0.12]);
 }
+
+/** Poles, walkways and materials around a building site. */
+export function buildScaffold(radius: number): THREE.Group {
+  const m = new Model(12);
+  const r = radius * 0.86;
+  const n = 10;
+  const at = (i: number, y: number): [number, number, number] => {
+    const a = (i / n) * Math.PI * 2 + Math.PI / n;
+    return [Math.sin(a) * r, y, Math.cos(a) * r];
+  };
+  for (let i = 0; i < n; i++) {
+    m.beam(at(i, 0), at(i, 3), 0.1, C.wood);
+    // The front stays open, to see the building.
+    if (i === 0 || i === n - 1) continue;
+    for (const y of [1.3, 2.5]) m.beam(at(i, y), at(i + 1, y), i % 2 ? 0.16 : 0.13, C.plank);
+    if (i % 2) m.beam(at(i, 0.1), at(i + 1, 1.3), 0.07, C.woodDark);
+  }
+  logs(m, [r * 0.55, 0, r * 0.75], 1.4, 2, C.wood);
+  crate(m, [-r * 0.6, 0, r * 0.72], 0.5);
+  return m.build();
+}

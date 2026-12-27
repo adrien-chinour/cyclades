@@ -5,23 +5,35 @@
 ```
 src/
   core/      maths, générateur aléatoire à graine
-  data/      contenu typé : bâtiments, emplacements, rues (city.ts), relief de l'île (relief.ts)
+  data/      contenu typé : bâtiments, emplacements, rues (city.ts), chiffres du jeu (balance.ts), relief (relief.ts)
+  game/      simulation : état, économie, avance du temps, commandes, joueur automatique (bot.ts)
+  save/      sauvegarde locale versionnée et migrations
   render/    Three.js : kit de construction, bâtiments, terrain, mer, végétation, vie, lumière, vue et caméra
   ui/        interface Preact et styles
   main.tsx   assemblage, entrées, boucle d'affichage
-scripts/essai/   captures dans un vrai navigateur (Playwright, Chrome de la machine)
+scripts/essai/   captures et parcours joué dans un vrai navigateur (Playwright, Chrome de la machine)
+scripts/equilibrage.ts   parties entières jouées par le joueur automatique
 ```
-
-À venir à l'étape 2 : `game/` (simulation) et `save/` (sauvegarde versionnée et migrations).
 
 Dépendances : `core` ne dépend de rien, `data` de `core`, `game` de `core` et `data`. `render` et `ui` lisent l'état et ne
 le modifient que par des commandes.
 
-## Simulation (étape 2)
+## Simulation
 
-Une fonction pure `advance(state, now)`, sans boucle à pas fixe. Entre deux événements (fin de chantier, stock plein,
-stock vide, habitant gagné), la production est constante : on saute d'un événement au suivant et on calcule les stocks
-directement. Le retour après absence et le jeu ouvert passent par ce même code.
+- `advance(state, now)` (`game/advance.ts`) est pure et saute d'événement en événement : fin de chantier, habitant gagné
+  ou perdu, réserve de vin ou d'or vide. Entre deux événements, tout évolue en ligne droite.
+- L'état n'est réécrit qu'aux événements et aux commandes : `at` date ces valeurs, `stockAt` lit une réserve à un instant
+  donné. Une longue absence et mille petits pas donnent donc le même état, au bit près ; un test le vérifie.
+- Une règle qui change un débit doit créer un événement, sinon cette égalité se perd.
+- Les commandes (`game/commands.ts`) rendent un nouvel état, inchangé quand elles sont refusées ; `offer` donne le prix,
+  la durée et la raison du refus.
+
+## Sauvegarde
+
+`localStorage`, clé `cyclades.save`, document `{ v, savedAt, state }`. Écrite après chaque commande, toutes les dix
+secondes et quand la page est masquée. Une sauvegarde illisible ou plus récente que le jeu est mise de côté sous
+`cyclades.save.illisible.<date>`, jamais effacée. Une horloge qui a reculé décale la partie au lieu de la geler. Un second
+onglet suit les écritures du premier.
 
 ## Rendu
 
@@ -31,7 +43,7 @@ directement. Le retour après absence et le jeu ouvert passent par ce même code
   des facettes affichées, pour y poser rues, maisons et passants.
 - La mer porte la profondeur dans ses sommets : couleur et écume en viennent.
 - Végétation, pavés et passants sont instanciés.
-- `CityView.setCity` ne reconstruit que ce qui a changé.
+- `CityView.setCity` ne reconstruit que ce qui a changé ; `ui/plaques.ts` place les pastilles de niveau à chaque image.
 - `window.cyclades` expose la vue pour les captures et le débogage.
 
 ## Budget

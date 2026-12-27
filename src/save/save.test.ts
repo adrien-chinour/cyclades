@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vite-plus/test";
+import { newGame } from "../game/state.ts";
+import { load, save, SAVE_KEY, SAVE_VERSION } from "./save.ts";
+
+function memory(initial: Record<string, string> = {}) {
+  const data = new Map(Object.entries(initial));
+  return {
+    data,
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k),
+  };
+}
+
+describe("la sauvegarde", () => {
+  it("relit ce qu’elle a écrit", () => {
+    const store = memory();
+    const state = { ...newGame(1000), population: 33 };
+    expect(save(store, state, 5000)).toBe(true);
+    expect(load(store, 9000)).toEqual({ state, savedAt: 5000 });
+  });
+
+  it("commence une partie quand il n’y en a pas", () => {
+    expect(load(memory(), 7)).toEqual({ state: newGame(7), savedAt: null });
+  });
+
+  it("met de côté une sauvegarde illisible ou plus récente que le jeu", () => {
+    const broken = JSON.stringify({ v: SAVE_VERSION, savedAt: 1, state: { ...newGame(0), population: null } });
+    const newer = JSON.stringify({ v: SAVE_VERSION + 1, savedAt: 1, state: newGame(0) });
+    for (const text of ["{oups", "null", broken, newer]) {
+      const store = memory({ [SAVE_KEY]: text });
+      expect(load(store, 50).savedAt).toBeNull();
+      expect([...store.data.values()]).toContain(text);
+      expect(store.data.size).toBe(2);
+    }
+  });
+
+  it("reprend sans gel quand l’horloge avait de l’avance", () => {
+    const store = memory();
+    save(store, { ...newGame(900_000), siteEnds: 960_000 }, 1_000_000);
+    const { state } = load(store, 400_000);
+    expect(state.at).toBe(300_000);
+    expect(state.siteEnds).toBe(360_000);
+  });
+
+  it("dit quand le navigateur refuse d’écrire", () => {
+    const full = {
+      ...memory(),
+      setItem: () => {
+        throw new Error("plein");
+      },
+    };
+    expect(save(full, newGame(0), 0)).toBe(false);
+  });
+});

@@ -1,50 +1,58 @@
 /**
- * Screenshots of the style model. `node scripts/essai/style.ts [scene…]`, every scene by default; the software
- * renderer is slow, so run a few scenes per process, in parallel.
+ * Screenshots of the game. `node scripts/essai/style.ts [scene…]`, every scene by default; the software renderer
+ * is slow, so run a few scenes per process, in parallel.
  */
-import type { Page } from "playwright-core";
 import type {} from "../../src/main.tsx";
-import { finish, launch, open, shot } from "./kit.ts";
-
-type Camera = [x: number, y: number, z: number, distance: number, polar?: number, azimuth?: number];
+import { build } from "../../src/game/commands.ts";
+import { newGame, type GameState } from "../../src/game/state.ts";
+import { cityAt, finish, launch, open, shot } from "./kit.ts";
 
 interface Scene {
-  size?: string;
-  hour?: string;
-  camera?: Camera;
+  game?: () => GameState;
+  light?: string;
+  away?: number;
+  camera?: [x: number, y: number, z: number, distance: number, polar?: number, azimuth?: number];
   select?: string;
   mobile?: boolean;
 }
 
-const SCENES: Record<string, Scene> = {
-  "bourg-matin": {},
-  "hameau-matin": { size: "Hameau" },
-  "cite-midi": { size: "Cité", hour: "Midi" },
-  "cite-couchant": { size: "Cité", hour: "Couchant" },
-  "cite-nuit": { size: "Cité", hour: "Nuit" },
-  "plan-agora": { size: "Cité", camera: [0, 2, 0, 40, 1.05, 0.25] },
-  "plan-temple": { size: "Cité", camera: [-11, 11, -24, 42, 1.12, -0.35] },
-  "plan-port": { size: "Cité", camera: [-7, 1, 10, 42, 1, -0.3] },
-  "mobile-academie": { mobile: true, select: "academy" },
+const HOUR = 3_600_000;
+const working = (): GameState => {
+  const now = Date.now();
+  return build(build(cityAt(4, 110), "palace", now), "warehouse", now);
+};
+const absent = (): GameState => {
+  const then = Date.now() - 9 * HOUR;
+  return build(cityAt(4, 90, { at: then }), "palace", then);
 };
 
-async function play(page: Page, scene: Scene): Promise<void> {
-  if (scene.size) await page.click(`button:text-is("${scene.size}")`);
-  if (scene.hour) await page.click(`button:text-is("${scene.hour}")`);
-  await page.evaluate(({ camera, select }) => {
-    if (camera) window.cyclades.view.look(...camera);
-    if (select) window.cyclades.select(select);
-    window.cyclades.view.settle();
-  }, scene);
-}
+const SCENES: Record<string, Scene> = {
+  debut: { game: () => newGame(Date.now()) },
+  "debut-entrepot": { game: () => newGame(Date.now()), select: "warehouse" },
+  "bourg-chantier": { game: working, select: "winepress" },
+  "plan-chantier": { game: working, camera: [1, 3, -11, 36, 1.05, 0.2] },
+  "cite-midi": { game: () => cityAt(11, 420), light: "midi" },
+  "cite-nuit": { game: () => cityAt(11, 420), light: "nuit" },
+  "plan-temple": { game: () => cityAt(11, 420), camera: [-11, 11, -24, 42, 1.12, -0.35] },
+  retour: { game: absent, away: 9 * HOUR },
+  "mobile-debut": { game: () => newGame(Date.now()), mobile: true },
+  "mobile-pressoir": { game: working, mobile: true, select: "winepress" },
+};
 
 const names = process.argv.slice(2);
 const browser = await launch();
 for (const name of names.length ? names : Object.keys(SCENES)) {
-  const page = await open(browser, SCENES[name].mobile ? "mobile" : "bureau");
-  await play(page, SCENES[name]);
-  await shot(page, name, 3500);
-  console.log(await page.evaluate(() => window.cyclades.view.stats));
+  const { mobile, game, camera, select, ...opts } = SCENES[name];
+  const page = await open(browser, mobile ? "mobile" : "bureau", { ...opts, game: game?.() });
+  await page.evaluate(
+    ({ camera, select }) => {
+      if (camera) window.cyclades.view.look(...camera);
+      if (select) window.cyclades.select(select);
+      window.cyclades.view.settle();
+    },
+    { camera, select },
+  );
+  await shot(page, name, 3000);
   await page.context().close();
 }
 await finish(browser);

@@ -1,0 +1,83 @@
+import type { Job, Resource } from "../data/balance.ts";
+import { economy, HOUR, idleCitizens, stockAt, type Economy } from "./economy.ts";
+import type { GameState } from "./state.ts";
+
+export const RESOURCES: readonly Resource[] = ["wood", "wine", "gold", "science"];
+
+type Event = { at: number; what: "built" | "citizen" | "empty"; resource?: Resource };
+
+function nextEvent(s: GameState, e: Economy): Event {
+  let next: Event = { at: Infinity, what: "built" };
+  const offer = (event: Event): void => {
+    if (event.at < next.at) next = event;
+  };
+  if (s.queue.length) offer({ at: s.siteEnds, what: "built" });
+  for (const resource of ["wine", "gold"] as const)
+    if (e.rates[resource] < 0)
+      offer({ at: s.at + (s.stocks[resource] / -e.rates[resource]) * HOUR, what: "empty", resource });
+  if (e.migration) {
+    const left = e.migration > 0 ? 1 - s.growth : 1 + s.growth;
+    offer({ at: s.at + (left / Math.abs(e.migration)) * HOUR, what: "citizen" });
+  }
+  return next;
+}
+
+/** Writes stocks and growth down at `t`, before something changes their rates. Mutates `s`. */
+export function settle(s: GameState, t: number, e: Economy = economy(s)): void {
+  const stocks = { ...s.stocks };
+  for (const r of RESOURCES) stocks[r] = stockAt(s, r, t, e);
+  s.stocks = stocks;
+  s.growth += (e.migration * Math.max(0, t - s.at)) / HOUR;
+  s.at = Math.max(s.at, t);
+}
+
+/** Growth restarts from zero when the flow stops or turns round. */
+export function steer(s: GameState): void {
+  if (s.growth * economy(s).migration <= 0) s.growth = 0;
+}
+
+/** Departures empty the jobs only when nobody is idle: scholars first, woodcutters last. */
+function relieve(s: GameState): void {
+  for (const job of ["science", "wine", "wood"] as Job[]) {
+    const extra = -idleCitizens(s);
+    if (extra <= 0) return;
+    s.workers[job] -= Math.min(extra, s.workers[job]);
+  }
+}
+
+function apply(s: GameState, event: Event, e: Economy): void {
+  settle(s, event.at, e);
+  if (event.what === "empty") s.stocks[event.resource!] = 0;
+  else if (event.what === "citizen") {
+    s.population += Math.sign(e.migration);
+    s.growth = 0;
+    relieve(s);
+  } else {
+    const site = s.queue.shift()!;
+    s.levels[site.kind] = site.level;
+    if (s.queue.length) s.siteEnds = event.at + s.queue[0].duration;
+  }
+  steer(s);
+}
+
+/**
+ * The game at `now`: jumps from event to event, so ten hours away or a thousand small steps give the same state,
+ * to the last bit. Returns `state` itself when nothing happened.
+ */
+export function advance(state: GameState, now: number): GameState {
+  let e = economy(state);
+  let event = nextEvent(state, e);
+  if (event.at > now) return state;
+  const s = structuredClone(state);
+  while (event.at <= now) {
+    apply(s, event, e);
+    e = economy(s);
+    event = nextEvent(s, e);
+  }
+  return s;
+}
+
+/** Moves the whole game in time, for a device clock that was wrong when it was saved. */
+export function shift(state: GameState, by: number): GameState {
+  return { ...state, at: state.at + by, siteEnds: state.siteEnds + by };
+}
