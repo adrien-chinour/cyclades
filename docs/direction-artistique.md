@@ -1,6 +1,6 @@
 # Cyclades — direction artistique
 
-Statut : **proposition à valider** sur la maquette de l'étape 1.
+Statut : **validée** par l'utilisateur le 2026-12-27 sur la maquette de l'étape 1.
 
 ## Intention
 
@@ -31,11 +31,11 @@ Le blanc domine, le bleu ponctue, la tuile réchauffe.
 - **Palais** : symétrique, colonnes et tour ; **entrepôt** : granges accolées ; **caserne** : cour fortifiée.
 - **Scierie, pressoir, chantier naval** : on voit la matière travaillée (rondins, cuves, coque en construction).
 - Trois paliers par bâtiment : le volume grandit et s'enrichit, la silhouette reste la même.
-- **Emplacement libre** : terrain aplani, pierres de bornage et panneau.
+- **Emplacement libre** : terrain aplani, pierres de bornage et panneau. **Chantier** : échafaudage ouvert sur l'avant.
 
 ## Lumière
 
-Quatre heures : matin (par défaut), midi, couchant, nuit. La nuit, fenêtres et braseros éclairent la cité. Une seule
+Quatre heures : matin, midi, couchant, nuit. Elles suivent l'heure réelle, sauf choix du joueur dans le menu. La nuit, fenêtres et braseros éclairent la cité. Une seule
 lumière porte des ombres.
 
 ## Vie
@@ -46,4 +46,5 @@ Passants, navires, barques, mouettes, moulins : mouvements lents. Le réglage sy
 
 - Titres en GFS Didot, didone de la Greek Font Society ; texte en Commissioner.
 - Panneaux couleur chaux, opaques, liseré de tuile ; sélection en bleu égéen. La cité reste visible.
-- Cibles tactiles d'au moins 40 px.
+- Pastilles au-dessus des bâtiments : niveau, verte quand l'amélioration est possible, safran pendant le chantier.
+- Cibles tactiles d'au moins 40 px dans les panneaux.

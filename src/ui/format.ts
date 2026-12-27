@@ -1,0 +1,60 @@
+import type { Resource } from "../data/balance.ts";
+import type { Offer } from "../game/commands.ts";
+import { HOUR } from "../game/economy.ts";
+
+export const RESOURCE_NAMES: Record<Resource, string> = { wood: "bois", wine: "vin", gold: "or", science: "science" };
+
+const whole = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+const short = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+
+/** 950 · 9 500 · 12,4 k · 1,2 M */
+export function amount(n: number): string {
+  const v = Math.floor(n);
+  if (v < 10_000) return whole.format(v);
+  return v < 999_950 ? `${short.format(v / 1000)} k` : `${short.format(v / 1e6)} M`;
+}
+
+export function rate(n: number): string {
+  const v = Math.round(n);
+  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${amount(Math.abs(v))}/h`;
+}
+
+/** 45 s · 3 min 20 · 2 h 05 · 3 j 4 h */
+export function span(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return s % 60 ? `${Math.floor(s / 60)} min ${pad(s % 60)}` : `${s / 60} min`;
+  const m = Math.floor(s / 60);
+  if (m < 1440) return m % 60 ? `${Math.floor(m / 60)} h ${pad(m % 60)}` : `${m / 60} h`;
+  return `${Math.floor(m / 1440)} j ${Math.floor((m % 1440) / 60)} h`;
+}
+
+/** Why the next level cannot start, in words the player can act on. */
+export function refusalText(offer: Offer, rates: Record<Resource, number>): string | null {
+  switch (offer.refusal) {
+    case null:
+      return null;
+    case "later":
+      return "Ce bâtiment arrivera avec l’archipel et ses navires.";
+    case "max":
+      return "Niveau maximal atteint.";
+    case "queue":
+      return "La file est pleine : trois chantiers au plus.";
+    case "palace":
+      return `Améliore d’abord le palais au niveau ${offer.level}.`;
+    case "warehouse":
+      return "Trop cher pour tes réserves : agrandis l’entrepôt.";
+    case "cost": {
+      let wait = 0;
+      for (const [r, lack] of Object.entries(offer.missing) as [Resource, number][])
+        wait = Math.max(wait, rates[r] > 0 ? (lack / rates[r]) * HOUR : Infinity);
+      if (Number.isFinite(wait)) return `Assez de ressources dans ${span(wait)}.`;
+      const dry = (Object.keys(offer.missing) as Resource[]).filter((r) => rates[r] <= 0);
+      return `Il manque du ${dry.map((r) => RESOURCE_NAMES[r]).join(" et du ")} : ta cité n’en gagne pas.`.replace(
+        "du or",
+        "de l’or",
+      );
+    }
+  }
+}

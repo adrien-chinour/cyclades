@@ -1,0 +1,63 @@
+import { newGame, type GameState } from "../game/state.ts";
+import { shift } from "../game/advance.ts";
+
+export const SAVE_KEY = "cyclades.save";
+export const SAVE_VERSION = 1;
+
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+type Doc = { v: number; savedAt: number; state: unknown };
+
+/** `MIGRATIONS[n]` turns the state of version n into version n + 1. */
+const MIGRATIONS: Record<number, (state: unknown) => unknown> = {};
+
+export interface Loaded {
+  state: GameState;
+  /** Last time the game was seen, or null for a new game. */
+  savedAt: number | null;
+}
+
+/** Same shape as a new game, with finite numbers everywhere: enough to never start on a broken state. */
+function looksRight(value: unknown, model: unknown): boolean {
+  if (Array.isArray(model)) return Array.isArray(value);
+  if (typeof model === "number") return typeof value === "number" && Number.isFinite(value);
+  if (typeof model !== "object" || model === null) return typeof value === typeof model;
+  if (typeof value !== "object" || value === null) return false;
+  return Object.entries(model).every(([key, m]) => looksRight((value as Record<string, unknown>)[key], m));
+}
+
+/** Reads a saved document. Null when it is damaged or comes from a newer game. */
+export function parse(text: string, now: number): Loaded | null {
+  try {
+    const doc = JSON.parse(text) as Doc;
+    if (!(doc.v <= SAVE_VERSION)) return null;
+    let state = doc.state;
+    for (let v = doc.v; v < SAVE_VERSION; v++) state = MIGRATIONS[v](state);
+    if (!looksRight(state, newGame(0))) return null;
+    const game = state as GameState;
+    // The clock went back since: resume from the save instead of freezing until it catches up.
+    const ahead = doc.savedAt - now;
+    return ahead > 0 ? { state: shift(game, -ahead), savedAt: now } : { state: game, savedAt: doc.savedAt };
+  } catch {
+    return null;
+  }
+}
+
+/** Loads the game, or starts one. An unreadable save is set aside, never erased. */
+export function load(store: Store, now: number): Loaded {
+  const text = store.getItem(SAVE_KEY);
+  if (text === null) return { state: newGame(now), savedAt: null };
+  const loaded = parse(text, now);
+  if (loaded) return loaded;
+  store.setItem(`${SAVE_KEY}.illisible.${now}`, text);
+  return { state: newGame(now), savedAt: null };
+}
+
+/** False when the browser refuses to store (private mode, full disk). */
+export function save(store: Store, state: GameState, now: number): boolean {
+  try {
+    store.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_VERSION, savedAt: now, state } satisfies Doc));
+    return true;
+  } catch {
+    return false;
+  }
+}

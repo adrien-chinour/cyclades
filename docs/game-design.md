@@ -1,7 +1,7 @@
 # Cyclades — document de game design
 
-Statut : **proposition** pour l'étape 2. Les chiffres sont des points de départ : le script de simulation de
-l'étape 2 les réglera.
+Statut : **en vigueur** pour la première version jouable (étape 2). Les chiffres vivent dans `src/data/balance.ts` et
+se règlent avec `node scripts/equilibrage.ts`, qui joue des parties entières.
 
 ## Vision
 
@@ -29,22 +29,32 @@ pression : une absence ne détruit jamais rien.
 | Bois | forêt de l'île | toutes les constructions |
 | Vin | coteaux | taverne (bonheur) |
 | Marbre, cristal, soufre | autres îles (étape 4) | grands bâtiments, science, armée |
-| Or | habitants sans travail | entretien des savants, commerce |
+| Or | habitants sans travail | temple, académie, gages des savants, commerce (étape 4) |
 | Science | savants de l'académie | recherches (étape 3) |
 
 Une île ne porte qu'une ressource de luxe : l'expansion et le commerce viennent de là. L'île de départ a le vin.
 
 ## Population et bonheur
 
-- Le palais fixe le nombre maximal d'habitants : 40 au niveau 1, puis environ +35 % par niveau.
-- Bonheur = 50 de base + taverne + temple − population / 2. Entre 0 et 100.
-- La population tend vers son maximum quand le bonheur dépasse 50, stagne à 50, baisse lentement en dessous.
-- Sans vin, le bonus de la taverne tombe : la population se tasse, elle ne s'effondre pas.
+- Le palais fixe le nombre maximal d'habitants : 40 au niveau 1, 116 au niveau 5, 396 au niveau 10, 762 au niveau 15.
+- Bonheur = 60 + 8 par niveau de taverne servie + 4 par niveau de temple − 1 pour 4 habitants. Affiché de 0 à 100.
+- La cité grandit tant qu'un habitant de plus la laisse à 50 ou au-dessus, et se vide lentement en dessous de 50. Plus
+  l'écart est grand, plus le mouvement est rapide. Jamais moins de 20 habitants.
+- Les nouveaux habitants arrivent sans travail et paient l'impôt : 10 or par heure, plus le bonus de l'agora. C'est au
+  joueur de les affecter.
+- Réserve de vin vide : la taverne sert ce que le pressoir produit, et le bonheur baisse au prorata. Même règle pour
+  l'or et les savants (10 or par heure chacun).
+- Quand des habitants partent et que plus personne n'est libre, les savants quittent leur poste d'abord, les bûcherons
+  en dernier.
 
 ## Bâtiments
 
-Onze bâtiments, chacun sur son emplacement fixe ; trois emplacements restent libres pour la suite. Un seul chantier à la
-fois, deux autres en file.
+Onze bâtiments, chacun sur son emplacement fixe ; trois emplacements restent libres pour la suite. Un chantier à la
+fois, deux autres en file. Un chantier se paie au départ ; l'annuler rend tout, dans la limite de l'entrepôt, et retire
+les niveaux suivants du même bâtiment.
+
+Une partie commence avec un palais et une scierie de niveau 1, 24 habitants, 250 de bois et 50 d'or. Niveau maximal :
+15. Aucun bâtiment ne dépasse le niveau du palais.
 
 | Bâtiment | Effet | Étape |
 |---|---|---|
@@ -60,7 +70,7 @@ fois, deux autres en file.
 | Chantier naval | flotte | 5 |
 | Caserne | hoplites | 5 |
 
-Coût d'un niveau : `base × 1,55^(niveau − 1)` ; durée : `20 s × 1,6^(niveau − 1)`, plafonnée à 6 heures.
+Coût d'un niveau : `base × 1,75^(niveau − 1)`, avec du vin à partir du niveau 3 pour les édifices nobles ; durée : `20 s × 1,6^(niveau − 1)`, plafonnée à 6 heures.
 
 L'aspect change en trois paliers : I (niveaux 1 à 4), II (5 à 9), III (10 et plus).
 
@@ -70,7 +80,12 @@ L'aspect change en trois paliers : I (niveaux 1 à 4), II (5 à 9), III (10 et p
 - Chaque colonie augmente la corruption, que le palais compense.
 - Raids et batailles se résolvent seuls, avec un rapport. Une défaite coûte des ressources, jamais un bâtiment.
 
-## À valider
+## Rythme mesuré
 
-1. La durée maximale d'un chantier (6 heures).
-2. La taille de la file (un chantier, deux en attente).
+Joueur automatique, une visite par minute : palais 2 en 8 minutes, 4 en 35 minutes, 10 en 6 heures, 15 en 2,4 jours.
+Trois visites par jour : palais 4 en 3 jours, 12 en 11 jours ; la file de trois chantiers est alors ce qui limite.
+
+## À valider en jouant
+
+1. La taille de la file : un joueur qui vient peu la trouve vide presque tout le temps.
+2. L'utilité de la science, qui s'accumule sans servir avant l'étape 3.

@@ -34,7 +34,8 @@ export function heightAt(x: number, z: number): number {
   let h = plain + (hills + smoothstep(2, -14, z) * 2 + wobble(x * 1.7, z * 1.7) * 0.35) * smoothstep(0, 9, d);
   for (const s of SLOTS) {
     const near = Math.hypot(x - s.x, z - s.z);
-    if (near < s.r + 4) h = lerp(s.y, h, smoothstep(s.r, s.r + 4, near));
+    // Pads stop at the shore instead of making a cliff in the water.
+    if (near < s.r + 4) h = lerp(h, s.y, (1 - smoothstep(s.r, s.r + 4, near)) * smoothstep(-1.5, 0.4, d));
   }
   return clamp(h, -5, 30);
 }

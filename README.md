@@ -3,8 +3,9 @@
 Jeu de gestion d'îles en solo, dans le navigateur, en 3D : on fonde une cité côtière, on équilibre population, bonheur
 et ressources, puis on s'étend dans l'archipel. Le jeu avance en temps réel, même fermé.
 
-**État** : étape 1, maquette de style. La cité s'affiche, se visite et change de taille, de palier et d'heure du jour ;
-elle ne se joue pas encore. Étapes suivantes : [docs/feuille-de-route.md](docs/feuille-de-route.md).
+**État** : première version jouable, une cité. Bois, vin, or et science, huit bâtiments sur quinze niveaux, habitants à
+affecter, bonheur, file de chantiers, progression jeu fermé, sauvegarde dans le navigateur. Étapes suivantes :
+[docs/feuille-de-route.md](docs/feuille-de-route.md).
 
 ## Lancer
 
@@ -21,7 +22,12 @@ Tactile : un doigt pour se déplacer, deux pour zoomer et tourner.
 ## Captures
 
 `vp preview --port <port> --strictPort`, puis `ESSAI_URL=http://127.0.0.1:<port>/ node scripts/essai/style.ts [scène…]`.
-Le rendu logiciel est lent : lancer deux ou trois scènes par processus, en parallèle.
+Le rendu logiciel est lent : pas plus de deux ou trois processus à la fois.
+`scripts/essai/interactions.ts` joue les premières minutes et vérifie le retour après absence.
+
+## Équilibrage
+
+`node scripts/equilibrage.ts [minutes entre deux visites…]` joue 14 jours et affiche le rythme de progression.
 
 ## Documents
 
