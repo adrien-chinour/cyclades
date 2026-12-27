@@ -266,6 +266,8 @@ const actions: UiActions = {
     if (!state.game.expedition) return;
     play("build");
     go("archipelago");
+    // The whole map, to see the ships leave.
+    chooseIsland(null);
   },
   claim() {
     const goal = GOALS[state.game.goals];
