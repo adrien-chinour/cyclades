@@ -2,16 +2,19 @@ import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { clamp, lerp, smoothstep } from "../core/math.ts";
 import { mulberry32 } from "../core/rng.ts";
-import { HOME, ISLAND_IDS, ISLANDS, LAIR, type IslandId } from "../data/archipelago.ts";
+import { HOME, ISLAND_IDS, ISLANDS, LAIR, MIST, type IslandId } from "../data/archipelago.ts";
 import { wobble } from "../data/relief.ts";
 import { house } from "./buildings.ts";
 import { C, geometry, Model, paint } from "./kit.ts";
 import { boat } from "./life.ts";
 import { Daylight, type Hour } from "./light.ts";
+import { Mist } from "./mist.ts";
 import { Puffs } from "./puffs.ts";
 import { buildSea, type Sea } from "./sea.ts";
 
-export type Place = IslandId | "home" | "lair";
+export type Place = IslandId | "home" | "lair" | "mist";
+/** Places with ground under them. */
+type Land = Exclude<Place, "mist">;
 
 /** A ship that goes somewhere and comes back. */
 export interface Route {
@@ -20,9 +23,10 @@ export interface Route {
   returns: number;
 }
 
-const PLACES = { home: HOME, lair: LAIR, ...ISLANDS };
+const PLACES: Record<Land, typeof HOME> = { home: HOME, lair: LAIR, ...ISLANDS };
+const SPOTS: Record<Place, typeof HOME> = { ...PLACES, mist: MIST };
 /** Bare rock colour of each island: the goods show from afar. */
-const ROCKS: Record<Place, number> = {
+const ROCKS: Record<Land, number> = {
   home: 0xbfae93,
   lair: 0x5d5560,
   syros: 0xa99a78,
@@ -33,9 +37,9 @@ const ROCKS: Record<Place, number> = {
   kea: 0xb59a80,
 };
 
-const nearest = (x: number, z: number): { id: Place; d: number } => {
-  let best: { id: Place; d: number } = { id: "home", d: -Infinity };
-  for (const [id, p] of Object.entries(PLACES) as [Place, typeof HOME][]) {
+const nearest = (x: number, z: number): { id: Land; d: number } => {
+  let best: { id: Land; d: number } = { id: "home", d: -Infinity };
+  for (const [id, p] of Object.entries(PLACES) as [Land, typeof HOME][]) {
     const d = 1 - Math.hypot((x - p.x) / 1.15, z - p.z) / p.r + wobble(x * 1.6, z * 1.6) * 0.14;
     // Compared in world units, so that small islands keep their shallows.
     if (d * p.r > best.d) best = { id, d: d * p.r };
@@ -120,7 +124,7 @@ function colony(id: IslandId): THREE.Group {
 /** Villages, trees and the goods of each island. */
 function settle(): THREE.Group {
   const m = new Model(31);
-  for (const [id, p] of Object.entries(PLACES) as [Place, typeof HOME][]) {
+  for (const [id, p] of Object.entries(PLACES) as [Land, typeof HOME][]) {
     let homes = 0;
     for (let i = 0; i < 90; i++) {
       const a = m.rng() * Math.PI * 2;
@@ -170,6 +174,7 @@ export class ArchipelagoView {
   private readonly ring: THREE.Mesh;
   private readonly corsair = boat(0.7, 0x231c20, true, 40);
   private readonly smoke = new Puffs();
+  private readonly mist = new Mist(MIST);
   /** When the pirates reach the city, or 0. */
   raidAt = 0;
   private readonly rest = new THREE.Vector3();
@@ -179,7 +184,7 @@ export class ArchipelagoView {
     this.sea = buildSea(heightAt);
     this.daylight = new Daylight(this.scene, 2048, [[HOME.x, 6, HOME.z + 5]]);
     this.scene.add(this.sea.mesh, land(), settle());
-    for (const [id, p] of Object.entries(PLACES) as [Place, typeof HOME][]) {
+    for (const [id, p] of Object.entries(SPOTS) as [Place, typeof HOME][]) {
       const hit = new THREE.Mesh(
         new THREE.CylinderGeometry(p.r, p.r * 1.1, p.peak + 2, 12),
         new THREE.MeshBasicMaterial({ visible: false }),
@@ -199,7 +204,7 @@ export class ArchipelagoView {
       { x: LAIR.x + 0.4, y: heightAt(LAIR.x + 0.4, LAIR.z + 1.6) + 2.6, z: LAIR.z + 1.6, kind: "smoke" },
       { x: 24, y: heightAt(24, 24) + 0.2, z: 24, kind: "smoke" },
     ]);
-    this.scene.add(this.corsair, this.smoke.mesh);
+    this.scene.add(this.corsair, this.smoke.mesh, this.mist.mesh);
     this.controls = new MapControls(this.camera, canvas);
     this.controls.addEventListener("start", () => {
       this.glide = null;
@@ -253,7 +258,7 @@ export class ArchipelagoView {
       this.glide = this.rest.clone();
       return;
     }
-    const p = PLACES[place];
+    const p = SPOTS[place];
     const far = this.controls.getDistance();
     this.glide =
       this.camera.aspect < 0.9
@@ -279,14 +284,14 @@ export class ArchipelagoView {
   highlight(place: Place | null): void {
     this.ring.visible = place !== null;
     if (!place) return;
-    const p = PLACES[place];
+    const p = SPOTS[place];
     this.ring.position.set(p.x, 0.3, p.z);
     this.ring.scale.set(p.r * 1.35, 6, p.r * 1.2);
   }
 
   /** Projected position of an island's name, from -1 to 1. */
   anchor(place: Place): THREE.Vector3 {
-    const p = PLACES[place];
+    const p = SPOTS[place];
     return new THREE.Vector3(p.x, p.peak + (place === "home" ? 3 : 1.6), p.z).project(this.camera);
   }
 
@@ -303,7 +308,7 @@ export class ArchipelagoView {
       const v = voyages[i];
       const k = clamp((now - v.leaves) / (v.returns - v.leaves), 0, 1);
       const u = k < 0.5 ? k * 2 : 2 - k * 2;
-      const [from, to] = [HOME, PLACES[v.to]];
+      const [from, to] = [HOME, SPOTS[v.to]];
       const far = Math.hypot(to.x - from.x, to.z - from.z);
       // From shore to shore, bent sideways so that two ships of one route do not overlap.
       const [a, b] = [(from.r * 1.12) / far, 1 - (to.r * 1.12) / far];
@@ -346,6 +351,7 @@ export class ArchipelagoView {
     this.place(voyages, now, t);
     this.prowl(now, t);
     this.smoke.update(t);
+    this.mist.update(t);
     const target = this.controls.target;
     if (this.glide) {
       const move = this.glide
@@ -362,4 +368,4 @@ export class ArchipelagoView {
   }
 }
 
-export const PLACE_IDS: readonly Place[] = ["home", "lair", ...ISLAND_IDS];
+export const PLACE_IDS: readonly Place[] = ["home", "lair", "mist", ...ISLAND_IDS];

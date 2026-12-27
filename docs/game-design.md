@@ -92,8 +92,21 @@ prix et durée des chantiers, places dans la file, vitesse, cale et nombre de na
 
 ## Objectifs
 
-Vingt-sept objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
+Vingt-huit objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
 une direction jusqu'au palais 15. Chacun donne une récompense à récupérer.
+
+## Odyssées et reliques
+
+Chiffres : `src/data/odyssey.ts`. À partir du palais 10.
+
+- Un navire marchand entre dans la brume, contre des vivres (vin et or, selon sa cale). Il va d'escale en escale, sept au
+  plus, et **attend les ordres** à chacune : une absence ne coûte rien.
+- À chaque escale, trois choix : rentrer sans danger, longer les côtes (tempête 8 %, butin simple) ou fendre la brume
+  (26 %, butin presque double, trois fois plus de reliques). Chaque escale ajoute 3 points de danger et 45 % de butin.
+- Une tempête emporte la moitié des biens et l'escale ne donne rien. Jamais le navire, jamais les reliques.
+- Le sort d'un voyage est fixé par son numéro et le cap choisi : fermer la page n'y change rien.
+- Douze reliques. Trois au plus sont exposées sur l'agora ; seules celles-là agissent, et on les change quand on veut.
+- Les bonus de toute origine s'ajoutent, avec un plancher (`src/game/perks.ts`) : rien ne devient gratuit ni immédiat.
 
 ## Colonies
 

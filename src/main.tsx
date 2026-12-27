@@ -3,9 +3,23 @@ import { BUILDINGS, SLOTS, type BuildingKind, type Slot } from "./data/city.ts";
 import { ISLAND_IDS, ISLANDS } from "./data/archipelago.ts";
 import { RESOURCES, tierOf } from "./data/balance.ts";
 import { BRANCHES } from "./data/research.ts";
+import { RELICS, STOPS } from "./data/odyssey.ts";
 import { advance } from "./game/advance.ts";
 import { UNITS } from "./data/war.ts";
-import { assign, attack, build, cancel, claim, learn, sail, settleColony, train } from "./game/commands.ts";
+import {
+  assign,
+  attack,
+  build,
+  cancel,
+  claim,
+  exhibit,
+  learn,
+  sail,
+  setOut,
+  settleColony,
+  steerOdyssey,
+  train,
+} from "./game/commands.ts";
 import { GOALS } from "./game/goals.ts";
 import { stockAt } from "./game/economy.ts";
 import { newGame, type GameState } from "./game/state.ts";
@@ -65,6 +79,12 @@ function absence(before: GameState, from: number, after: GameState, now: number)
       after.colonies[id].level,
     ]),
     reports: after.reports.filter((r) => r.at > from),
+    odyssey:
+      before.odyssey && !after.odyssey
+        ? "home"
+        : before.odyssey?.phase === "out" && after.odyssey?.phase === "stop"
+          ? "stop"
+          : null,
     citizens: after.population - before.population,
     built: (Object.keys(after.levels) as BuildingKind[])
       .filter((k) => after.levels[k] > before.levels[k])
@@ -138,6 +158,7 @@ function refresh(): void {
   view.highlight(shown);
   plaques.refresh(game, now, shown?.id ?? null);
   view.setRaid(game.raidAt);
+  view.setRelics(game.shown);
   view.setColonies(ISLAND_IDS.filter((id) => game.colonies[id].level > 0));
   names.refresh(game, hoveredPlace ?? state.island);
   view.highlightIsland(hoveredPlace ?? state.island);
@@ -187,6 +208,15 @@ function tick(): boolean {
         play("done");
         tell(`${count} ${(count > 1 ? UNITS[unit].plural : UNITS[unit].name).toLowerCase()} de plus`);
       }
+    const [trip, then] = [before.odyssey, state.game.odyssey];
+    if (trip?.phase === "out" && then?.phase === "stop") {
+      play(then.last!.storm ? "cancel" : "done");
+      tell(then.last!.storm ? "Tempête dans la brume !" : `Terre ! ${STOPS[then.last!.place].name}`);
+      if (then.last!.relic) tell(`Relique : ${RELICS[then.last!.relic].name}`);
+    } else if (trip && !then) {
+      play("done");
+      tell("Le navire est revenu de la brume");
+    }
     for (const r of state.game.reports.filter((r) => r.at > since)) {
       play(r.won ? "done" : "cancel");
       if (r.kind === "raid") tell(r.won ? "Raid repoussé !" : "Les pirates ont pillé la cité");
@@ -269,6 +299,20 @@ const actions: UiActions = {
     go("archipelago");
     // The whole map, to see the ships leave.
     chooseIsland(null);
+  },
+  setOut() {
+    act(setOut);
+    if (!state.game.odyssey) return;
+    play("build");
+    chooseIsland(null);
+  },
+  steerOdyssey(heading) {
+    act((game, now) => steerOdyssey(game, heading, now));
+    play("build");
+  },
+  exhibit(relic) {
+    act((game, now) => exhibit(game, relic, now));
+    play("tap");
   },
   claim() {
     const goal = GOALS[state.game.goals];
@@ -397,8 +441,18 @@ window.addEventListener("storage", (e) => {
   known = loaded.savedAt!;
 });
 
+/** The ship of the odyssey is only seen on its way in and out of the mist. */
+function mistRoute(trip: GameState["odyssey"]): Route[] {
+  if (!trip || trip.phase === "stop" || (trip.phase === "out" && trip.stops)) return [];
+  const way = trip.arrives - trip.leaves;
+  return trip.phase === "out"
+    ? [{ to: "mist", leaves: trip.leaves, returns: trip.arrives + way }]
+    : [{ to: "mist", leaves: trip.leaves - way, returns: trip.arrives }];
+}
+
 /** Every ship at sea, ours and those of the expedition. */
-const routes = ({ voyages, expedition }: GameState): Route[] => [
+const routes = ({ voyages, expedition, odyssey }: GameState): Route[] => [
+  ...mistRoute(odyssey),
   ...voyages.map((v) => ({ to: v.island, leaves: v.leaves, returns: v.returns })),
   ...(expedition ? [{ to: "lair" as const, leaves: expedition.leaves, returns: expedition.returns }] : []),
 ];

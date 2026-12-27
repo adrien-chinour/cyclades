@@ -2,6 +2,7 @@ import { ISLAND_IDS, type IslandId } from "../data/archipelago.ts";
 import type { Cost, Job, Resource } from "../data/balance.ts";
 import type { BuildingKind } from "../data/city.ts";
 import type { Branch } from "../data/research.ts";
+import type { Heading, RelicId } from "../data/odyssey.ts";
 import { NO_ARMY, type Army, type Unit } from "../data/war.ts";
 
 export interface Site {
@@ -61,6 +62,32 @@ export interface Report {
   goods: Cost;
 }
 
+/** What the last leg of an odyssey brought. */
+export interface Landfall {
+  /** Index in STOPS. */
+  place: number;
+  storm: boolean;
+  found: Cost;
+  lost: Cost;
+  relic: RelicId | null;
+}
+
+/** One ship in the mist. At a stop it waits for orders, for as long as it takes. */
+export interface Odyssey {
+  phase: "out" | "stop" | "home";
+  heading: Heading;
+  /** Stops reached. */
+  stops: number;
+  /** Hold of the ship when it left. */
+  hold: number;
+  /** Current leg. */
+  leaves: number;
+  arrives: number;
+  loot: Cost;
+  relics: RelicId[];
+  last: Landfall | null;
+}
+
 /**
  * The whole game. Stocks and growth are only written down at `at`, the last time their rates changed; in between
  * they follow a straight line, read with `stockAt`. That is what makes a long absence exact.
@@ -103,6 +130,12 @@ export interface GameState {
   battles: number;
   /** Newest first. */
   reports: Report[];
+  odyssey: Odyssey | null;
+  /** Odysseys begun: the seed of what they meet. */
+  odysseys: number;
+  /** Relics brought home, then the few shown in the city: only those act. */
+  relics: RelicId[];
+  shown: RelicId[];
 }
 
 export function newGame(now: number): GameState {
@@ -141,5 +174,9 @@ export function newGame(now: number): GameState {
     lair: 1,
     battles: 0,
     reports: [],
+    odyssey: null,
+    odysseys: 0,
+    relics: [],
+    shown: [],
   };
 }

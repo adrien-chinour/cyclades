@@ -14,9 +14,9 @@ import {
   type Army,
   type Unit,
 } from "../data/war.ts";
-import { perksOf } from "../data/research.ts";
 import { boarding, drill } from "../game/commands.ts";
 import type { Economy } from "../game/economy.ts";
+import { perksFor } from "../game/perks.ts";
 import type { Report } from "../game/state.ts";
 import { assaultForecast, defence, raidForecast, strength, type Forecast } from "../game/war.ts";
 import type { UiActions, UiState } from "./app.tsx";
@@ -200,7 +200,7 @@ function Lair({ state, e, actions }: Props) {
   const theirs = lairForce(game.lair);
   const ours = strength(game, army, e.paid);
   const forecast = assaultForecast(game, army, e.paid);
-  const { loot } = perksOf(game.research);
+  const { loot } = perksFor(game);
   return (
     <section>
       <h3>Repaire {game.lair}</h3>

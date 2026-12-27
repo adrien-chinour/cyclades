@@ -23,6 +23,8 @@ export interface Perks {
   power: number;
   upkeep: number;
   loot: number;
+  /** Storms met by an odyssey. */
+  danger: number;
 }
 
 export const NO_PERKS: Perks = {
@@ -42,6 +44,7 @@ export const NO_PERKS: Perks = {
   power: 1,
   upkeep: 1,
   loot: 1,
+  danger: 1,
 };
 
 export interface Tech {

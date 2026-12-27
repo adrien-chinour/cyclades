@@ -11,7 +11,7 @@ export interface Goal {
   target: number;
   reward: Cost;
   /** Where to go: a building, or one of the other screens. */
-  where: BuildingKind | "research" | "archipelago" | "army";
+  where: BuildingKind | "research" | "archipelago" | "army" | "mist";
 }
 
 const THE: Partial<Record<BuildingKind, string>> = {
@@ -36,6 +36,9 @@ const total = (record: Record<string, number>): number => Object.values(record).
 
 /** Where the objectives of version 3 (colonies and war) were inserted, for older saves. */
 export const WAR_GOALS = { at: 15, count: 5 };
+
+/** Objectives inserted since, in order: the save version that brought them, and where. */
+export const NEW_GOALS = [{ v: 4, at: 23, count: 1 }] as const;
 
 /** One objective at a time: the first ones teach the game, the last ones give it a direction. */
 export const GOALS: readonly Goal[] = [
@@ -132,6 +135,14 @@ export const GOALS: readonly Goal[] = [
     where: "palace",
   },
   level("palace", 10, "Une vraie cité, visible de toute la mer.", { gold: 5000, marble: 800 }),
+  {
+    text: "Rapporter une relique",
+    hint: "Un navire peut maintenant entrer dans la brume, au nord-est de la carte.",
+    now: (s) => s.relics.length,
+    target: 1,
+    reward: { crystal: 600, science: 2000 },
+    where: "mist",
+  },
   {
     text: "Faire 12 découvertes",
     hint: "Kéa vend aussi son savoir.",

@@ -1,0 +1,26 @@
+import type { Perks } from "../data/research.ts";
+import { BRANCH_IDS, perksOf } from "../data/research.ts";
+import { RELICS } from "../data/odyssey.ts";
+import type { GameState } from "./state.ts";
+
+/** However many bonuses add up, nothing becomes free or instant. */
+const FLOOR: Partial<Perks> = { cost: 0.5, buildTime: 0.4, sailTime: 0.4, upkeep: 0.3, danger: 0.2 };
+
+/** Everything that changes the rules of a city, beyond its research. */
+const sources = (s: GameState): Partial<Perks>[] => s.shown.map((id) => RELICS[id].perks);
+const keyOf = (s: GameState): string => `${BRANCH_IDS.map((b) => s.research[b]).join("")}|${s.shown.join()}`;
+
+const known = new Map<string, Perks>();
+
+/** Sum of all the bonuses of the city. Read many times per second, so each combination is computed once. */
+export function perksFor(s: GameState): Perks {
+  const key = keyOf(s);
+  const cached = known.get(key);
+  if (cached) return cached;
+  const out = { ...perksOf(s.research) };
+  for (const perks of sources(s))
+    for (const [name, value] of Object.entries(perks) as [keyof Perks, number][]) out[name] += value;
+  for (const [name, least] of Object.entries(FLOOR) as [keyof Perks, number][]) out[name] = Math.max(least, out[name]);
+  known.set(key, out);
+  return out;
+}

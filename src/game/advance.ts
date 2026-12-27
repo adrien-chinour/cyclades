@@ -1,13 +1,25 @@
 import { RESOURCES, type Job, type Resource } from "../data/balance.ts";
 import { economy, HOUR, idleCitizens, stockAt, type Economy } from "./economy.ts";
 import type { GameState } from "./state.ts";
+import { berth, landfall } from "./odyssey.ts";
 import { assault, raid } from "./war.ts";
 import { ISLAND_IDS, type IslandId } from "../data/archipelago.ts";
 import { UNIT_IDS } from "../data/war.ts";
 
 type Event = {
   at: number;
-  what: "built" | "citizen" | "empty" | "landed" | "colony" | "trained" | "raid" | "assault" | "home";
+  what:
+    | "built"
+    | "citizen"
+    | "empty"
+    | "landed"
+    | "colony"
+    | "trained"
+    | "raid"
+    | "assault"
+    | "home"
+    | "landfall"
+    | "berth";
   resource?: Resource;
   island?: IslandId;
 };
@@ -27,6 +39,8 @@ function nextEvent(s: GameState, e: Economy): Event {
     offer(
       s.expedition.fought ? { at: s.expedition.returns, what: "home" } : { at: s.expedition.strikes, what: "assault" },
     );
+  if (s.odyssey && s.odyssey.phase !== "stop")
+    offer({ at: s.odyssey.arrives, what: s.odyssey.phase === "out" ? "landfall" : "berth" });
   for (const resource of ["wine", "gold"] as const)
     if (e.rates[resource] < 0)
       offer({ at: s.at + (s.stocks[resource] / -e.rates[resource]) * HOUR, what: "empty", resource });
@@ -83,6 +97,8 @@ function apply(s: GameState, event: Event, e: Economy): void {
     s.army[batch.unit] += batch.count;
   } else if (event.what === "raid") raid(s, event.at, e.paid);
   else if (event.what === "assault") assault(s, event.at, e.paid);
+  else if (event.what === "landfall") landfall(s);
+  else if (event.what === "berth") berth(s);
   else if (event.what === "home") {
     const { army, loot } = s.expedition!;
     for (const unit of UNIT_IDS) s.army[unit] += army[unit];
@@ -115,7 +131,7 @@ export function advance(state: GameState, now: number): GameState {
 
 /** Moves the whole game in time, for a device clock that was wrong when it was saved. */
 export function shift(state: GameState, by: number): GameState {
-  const { expedition } = state;
+  const { expedition, odyssey } = state;
   const later = (t: number): number => (t ? t + by : 0);
   return {
     ...state,
@@ -132,6 +148,7 @@ export function shift(state: GameState, by: number): GameState {
       strikes: expedition.strikes + by,
       returns: expedition.returns + by,
     },
+    odyssey: odyssey && { ...odyssey, leaves: odyssey.leaves + by, arrives: odyssey.arrives + by },
     raidAt: later(state.raidAt),
     reports: state.reports.map((r) => ({ ...r, at: r.at + by })),
   };

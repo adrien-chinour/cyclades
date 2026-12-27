@@ -25,6 +25,9 @@ export const HOME = { x: 2, z: 7, r: 9, peak: 4.5 };
 /** Where the pirates hide. */
 export const LAIR = { x: 1, z: -21, r: 4.2, peak: 5 };
 
+/** Where the map ends, and the odysseys begin. */
+export const MIST = { x: 33, z: -19, r: 7, peak: 1.5 };
+
 export const ISLANDS: Record<IslandId, Island> = {
   syros: {
     name: "Syros",

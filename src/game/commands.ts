@@ -22,12 +22,23 @@ import {
 import { COLONY_MAX, COLONY_TRIPS, colonyCost, colonySlots, colonyTime, SETTLERS } from "../data/colonies.ts";
 import { garrison, LAIR_MINUTES, NO_ARMY, SEATS, trainingSpeed, UNITS, type Army, type Unit } from "../data/war.ts";
 import type { BuildingKind } from "../data/city.ts";
-import { BRANCHES, perksOf, TECH_COST, type Branch } from "../data/research.ts";
+import { BRANCHES, TECH_COST, type Branch } from "../data/research.ts";
+import {
+  homeMinutes,
+  LAST_STOP,
+  legMinutes,
+  ODYSSEY_FROM,
+  PEDESTALS,
+  provisions,
+  type Heading,
+  type RelicId,
+} from "../data/odyssey.ts";
 import { clamp } from "../core/math.ts";
 import { advance, settle, steer } from "./advance.ts";
 import { capOf, economy, idleCitizens, stockAt } from "./economy.ts";
 import { GOALS } from "./goals.ts";
 import { wakePirates } from "./war.ts";
+import { perksFor } from "./perks.ts";
 import type { GameState } from "./state.ts";
 
 export type Refusal = "max" | "queue" | "palace" | "warehouse" | "cost";
@@ -46,7 +57,7 @@ export interface Offer {
 /** Next level of a building, counting the ones already in the queue. */
 export function offer(s: GameState, kind: BuildingKind, now: number): Offer {
   const level = s.levels[kind] + s.queue.filter((q) => q.kind === kind).length + 1;
-  const perks = perksOf(s.research);
+  const perks = perksFor(s);
   const cost = costOf(kind, level);
   for (const r of Object.keys(cost) as Resource[]) cost[r] = Math.round(cost[r]! * perks.cost);
   const missing: Offer["missing"] = {};
@@ -123,10 +134,11 @@ export function learn(state: GameState, branch: Branch, now: number): GameState 
   });
 }
 
-export const fleet = (s: GameState): number =>
-  s.levels.harbor ? shipCount(s.levels.harbor) + perksOf(s.research).ships : 0;
+export const fleet = (s: GameState): number => (s.levels.harbor ? shipCount(s.levels.harbor) + perksFor(s).ships : 0);
+/** Ships away from the harbour, the one in the mist included. */
+export const shipsOut = (s: GameState): number => s.voyages.length + (s.odyssey ? 1 : 0);
 export const holdOf = (s: GameState): number =>
-  s.levels.harbor ? Math.round(holdSize(s.levels.harbor) * perksOf(s.research).hold) : 0;
+  s.levels.harbor ? Math.round(holdSize(s.levels.harbor) * perksFor(s).hold) : 0;
 
 export interface Deal {
   /** Units received for one unit given. */
@@ -140,7 +152,7 @@ export interface Deal {
 
 export function deal(s: GameState, id: IslandId, gives: Resource, now: number): Deal {
   const island = ISLANDS[id];
-  const perks = perksOf(s.research);
+  const perks = perksFor(s);
   const trust = Math.min(FRIENDSHIP.most, FRIENDSHIP.perTrip * s.trips[id]);
   const price = (WORTH[gives] / WORTH[island.sells]) * (FIRST_PRICE + trust) * perks.price;
   const hold = holdOf(s);
@@ -148,7 +160,7 @@ export function deal(s: GameState, id: IslandId, gives: Resource, now: number): 
     price,
     most: Math.floor(Math.min(stockAt(s, gives, now), hold, hold / price)),
     time: Math.round(island.minutes * 60_000 * perks.sailTime),
-    refusal: s.levels.harbor < island.harbor ? "harbor" : s.voyages.length >= fleet(s) ? "ships" : null,
+    refusal: s.levels.harbor < island.harbor ? "harbor" : shipsOut(s) >= fleet(s) ? "ships" : null,
   };
 }
 
@@ -294,7 +306,7 @@ export function attack(state: GameState, wanted: Army, now: number): GameState {
   const ready = advance(state, now);
   const army = { ...NO_ARMY, ...boarding(ready, wanted) };
   if (ready.expedition || !army.trireme || army.hoplite + army.archer === 0) return ready;
-  const way = Math.round(LAIR_MINUTES * 60_000 * perksOf(ready.research).sailTime);
+  const way = Math.round(LAIR_MINUTES * 60_000 * perksFor(ready).sailTime);
   return command(ready, now, (s) => {
     for (const unit of Object.keys(army) as Unit[]) s.army[unit] -= army[unit];
     s.expedition = {
@@ -306,5 +318,74 @@ export function attack(state: GameState, wanted: Army, now: number): GameState {
       fought: false,
       loot: {},
     };
+  });
+}
+
+export interface Outfit {
+  cost: Cost;
+  missing: Cost;
+  refusal: "palace" | "ships" | "cost" | null;
+}
+
+/** What it takes to send a ship into the mist. */
+export function outfit(s: GameState, now: number): Outfit {
+  const cost = provisions(holdOf(s));
+  const missing = lacks(s, cost, now);
+  let refusal: Outfit["refusal"] = null;
+  if (s.levels.palace < ODYSSEY_FROM) refusal = "palace";
+  else if (shipsOut(s) >= fleet(s)) refusal = "ships";
+  else if (Object.keys(missing).length) refusal = "cost";
+  return { cost, missing, refusal };
+}
+
+const legTime = (s: GameState, minutes: number): number => Math.round(minutes * 60_000 * perksFor(s).sailTime);
+export const nextLeg = (s: GameState): number => legTime(s, legMinutes((s.odyssey?.stops ?? 0) + 1));
+export const wayHome = (s: GameState): number => legTime(s, homeMinutes(s.odyssey?.stops ?? 0));
+
+export function setOut(state: GameState, now: number): GameState {
+  const ready = advance(state, now);
+  const { cost, refusal } = outfit(ready, now);
+  if (refusal || ready.odyssey) return ready;
+  return command(ready, now, (s) => {
+    pay(s, cost);
+    s.odysseys++;
+    s.odyssey = {
+      phase: "out",
+      heading: "calm",
+      stops: 0,
+      hold: holdOf(s),
+      leaves: now,
+      arrives: now + nextLeg(s),
+      loot: {},
+      relics: [],
+      last: null,
+    };
+  });
+}
+
+/** Leaves a stop for the next one, or for home when `heading` is null. */
+export function steerOdyssey(state: GameState, heading: Heading | null, now: number): GameState {
+  const ready = advance(state, now);
+  const trip = ready.odyssey;
+  if (trip?.phase !== "stop" || (heading && trip.stops >= LAST_STOP)) return ready;
+  return command(ready, now, (s) => {
+    const arrives = now + (heading ? nextLeg(s) : wayHome(s));
+    s.odyssey = {
+      ...s.odyssey!,
+      phase: heading ? "out" : "home",
+      heading: heading ?? trip.heading,
+      leaves: now,
+      arrives,
+    };
+  });
+}
+
+/** Shows a relic in the city, or puts it away. */
+export function exhibit(state: GameState, id: RelicId, now: number): GameState {
+  const ready = advance(state, now);
+  const shown = ready.shown.includes(id);
+  if (!ready.relics.includes(id) || (!shown && ready.shown.length >= PEDESTALS)) return ready;
+  return command(ready, now, (s) => {
+    s.shown = shown ? s.shown.filter((r) => r !== id) : [...s.shown, id];
   });
 }
