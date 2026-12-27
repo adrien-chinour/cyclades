@@ -48,4 +48,23 @@ const rich = (level: number, population: number, extra: Partial<GameState> = {})
   console.log("odyssée : ok");
 }
 
+// A new age is announced once, then the temple offers a god.
+{
+  const page = await open(browser, "geste", { game: rich(5, 110, { age: 1 }) });
+  const game = () => page.evaluate(() => window.cyclades.game);
+  assert.match((await page.textContent(".age"))!, /Âge de la Cité/);
+  await page.click('.age button:text-is("Continuer")');
+  assert.equal(await page.locator(".age").count(), 0);
+  await page.evaluate(() => window.cyclades.select("acropolis"));
+  await page.click('.patron button:has-text("Athéna")');
+  await page.click('button:text-is("Honorer Athéna")');
+  assert.equal((await game()).god, "athena");
+  assert.match((await page.textContent(".patron"))!, /Tu pourras en changer à l’Âge de la Puissance/);
+  await page.reload();
+  await page.waitForFunction(() => window.cyclades !== undefined);
+  assert.equal((await game()).god, "athena", "le dieu survit au rechargement");
+  await page.context().close();
+  console.log("âges et dieux : ok");
+}
+
 await finish(browser);

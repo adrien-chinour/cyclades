@@ -39,7 +39,7 @@ const trading = (): GameState => {
 const war = (extra: Partial<GameState> = {}): GameState => {
   const now = Date.now();
   const s = cityAt(8, 260);
-  s.goals = 19;
+  s.goals = 20;
   s.stocks = { ...s.stocks, wood: 9000, wine: 4000, gold: 6000, sulphur: 900 };
   s.colonies.syros = { level: 3, ends: now + 400_000 };
   s.colonies.naxos = { level: 2, ends: 0 };
@@ -84,7 +84,7 @@ const misty = (extra: Partial<GameState> = {}): GameState => {
   const now = Date.now();
   return {
     ...cityAt(11, 420),
-    goals: 23,
+    goals: 24,
     relics: ["amber", "helmet", "astrolabe", "trident", "cup"],
     shown: ["amber", "helmet", "trident"],
     odysseys: 6,
@@ -156,6 +156,14 @@ const SCENES: Record<string, Scene> = {
   },
   "agora-reliques": { game: misty, camera: [0, 1, 2, 30, 1.02, 0] },
   "mobile-brume": { game: misty, screen: "archipelago", mobile: true, click: ".island-name:text-is('La brume')" },
+  "nouvel-age": { game: () => cityAt(10, 380, { age: 2 }) },
+  dieux: { game: () => cityAt(6, 170), select: "acropolis", camera: [-9, 10, -22, 40, 1.05, 0.1] },
+  "dieu-choisi": {
+    game: () => cityAt(10, 380, { god: "poseidon", godAge: 3 }),
+    select: "acropolis",
+    camera: [-9, 11, -23, 34, 1.08, 0.1],
+  },
+  "mobile-dieux": { game: () => cityAt(6, 170), select: "acropolis", mobile: true },
   recherche: { game: working, screen: "research" },
   "mobile-archipel": { game: trading, screen: "archipelago", mobile: true, click: ".island-name:text-is('Délos')" },
   "mobile-recherche": { game: working, screen: "research", mobile: true },

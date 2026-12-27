@@ -21,6 +21,7 @@ import {
 } from "../data/archipelago.ts";
 import { COLONY_MAX, COLONY_TRIPS, colonyCost, colonySlots, colonyTime, SETTLERS } from "../data/colonies.ts";
 import { garrison, LAIR_MINUTES, NO_ARMY, SEATS, trainingSpeed, UNITS, type Army, type Unit } from "../data/war.ts";
+import { ageAt, type GodId } from "../data/ages.ts";
 import type { BuildingKind } from "../data/city.ts";
 import { BRANCHES, TECH_COST, type Branch } from "../data/research.ts";
 import {
@@ -389,3 +390,24 @@ export function exhibit(state: GameState, id: RelicId, now: number): GameState {
     s.shown = shown ? s.shown.filter((r) => r !== id) : [...s.shown, id];
   });
 }
+
+/** Why the city cannot choose its god now: too young, or it already did in this age. */
+export const honourRefusal = (s: GameState): "age" | "temple" | "wait" | null => {
+  const age = ageAt(s.levels.palace);
+  return age < 2 ? "age" : !s.levels.temple ? "temple" : s.god && s.godAge >= age ? "wait" : null;
+};
+
+export function honour(state: GameState, god: GodId, now: number): GameState {
+  const ready = advance(state, now);
+  if (honourRefusal(ready) || ready.god === god) return ready;
+  return command(ready, now, (s) => {
+    s.god = god;
+    s.godAge = ageAt(s.levels.palace);
+  });
+}
+
+/** The player has read about the current age. */
+export const greetAge = (state: GameState, now: number): GameState =>
+  command(state, now, (s) => {
+    s.age = ageAt(s.levels.palace);
+  });

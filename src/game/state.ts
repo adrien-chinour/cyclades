@@ -1,6 +1,7 @@
 import { ISLAND_IDS, type IslandId } from "../data/archipelago.ts";
 import type { Cost, Job, Resource } from "../data/balance.ts";
 import type { BuildingKind } from "../data/city.ts";
+import type { GodId } from "../data/ages.ts";
 import type { Branch } from "../data/research.ts";
 import type { Heading, RelicId } from "../data/odyssey.ts";
 import { NO_ARMY, type Army, type Unit } from "../data/war.ts";
@@ -136,6 +137,11 @@ export interface GameState {
   /** Relics brought home, then the few shown in the city: only those act. */
   relics: RelicId[];
   shown: RelicId[];
+  /** Last age the player was told about, from 1. */
+  age: number;
+  god: GodId | null;
+  /** Age at which the god was chosen: the next change waits for another one. */
+  godAge: number;
 }
 
 export function newGame(now: number): GameState {
@@ -178,5 +184,8 @@ export function newGame(now: number): GameState {
     odysseys: 0,
     relics: [],
     shown: [],
+    age: 1,
+    god: null,
+    godAge: 0,
   };
 }

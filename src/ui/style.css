@@ -1139,6 +1139,45 @@ h3 small {
   color: var(--on-clay);
 }
 
+/* Ages and gods */
+.age-name {
+  font-size: 13px;
+  color: var(--clay-ink);
+}
+.age .body {
+  padding-top: 24px;
+  text-align: center;
+}
+.age h2 {
+  font-size: 32px;
+  margin-bottom: 8px;
+}
+.age ul {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0 22px;
+}
+.age li {
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--raise);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.patron .relic-found + p {
+  margin-top: 8px;
+}
+.patron .main {
+  margin-top: 10px;
+}
+.patron .relics .token {
+  width: 52px;
+  height: 52px;
+}
+.body .price-paid {
+  color: var(--alert);
+}
+
 /* Marks over the world */
 .plaque,
 .island-name {

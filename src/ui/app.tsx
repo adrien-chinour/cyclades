@@ -25,6 +25,8 @@ import { perksFor } from "../game/perks.ts";
 import type { GameState, Report } from "../game/state.ts";
 import type { Hour } from "../render/light.ts";
 import type { Heading, RelicId } from "../data/odyssey.ts";
+import { ageAt, AGES, type GodId } from "../data/ages.ts";
+import { NewAge, Patron } from "./ages.tsx";
 import { MistPanel, odysseyText } from "./odyssey.tsx";
 import { ArmyScreen, ReportLine, Threat, Trainer } from "./army.tsx";
 import { capital, portraits, Price, Title, TokenImage } from "./parts.tsx";
@@ -78,6 +80,8 @@ export interface UiActions {
   train: (unit: Unit, count: number) => void;
   attack: (army: Army) => void;
   claim: () => void;
+  honour: (god: GodId) => void;
+  greetAge: () => void;
   setOut: () => void;
   steerOdyssey: (heading: Heading | null) => void;
   exhibit: (relic: RelicId) => void;
@@ -144,6 +148,9 @@ export function App({ state, actions }: Props) {
       {screen === "army" && <ArmyScreen state={state} e={e} actions={actions} />}
       {screen === "research" && <Research state={state} e={e} actions={actions} />}
       {state.absence && !state.cloud.conflict && <Welcome absence={state.absence} actions={actions} />}
+      {!state.absence && !state.cloud.conflict && ageAt(state.game.levels.palace) > state.game.age && (
+        <NewAge state={state} actions={actions} />
+      )}
       {state.cloud.conflict && <Choice state={state} remote={state.cloud.conflict.doc} actions={actions} />}
     </>
   );
@@ -497,6 +504,7 @@ function GoalCard({ state, actions }: Props) {
               : actions.select(where)
         }
       >
+        <small class="age-name">{AGES[ageAt(state.game.levels.palace) - 1].name}</small>
         <b>{goal.text}</b>
         <span class="hint">{done ? "Objectif atteint !" : goal.hint}</span>
       </button>
@@ -737,6 +745,7 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
             </button>
           </>
         )}
+        {kind === "temple" && level > 0 && <Patron state={state} actions={actions} />}
         {kind === "academy" && level > 0 && (
           <button type="button" class="plain wide" onClick={() => actions.go("research")}>
             Ouvrir la recherche
