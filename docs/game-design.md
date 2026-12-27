@@ -1,20 +1,20 @@
 # Cyclades — document de game design
 
-Statut : **en vigueur** pour la première version jouable (étape 2). Les chiffres vivent dans `src/data/balance.ts` et
+Statut : **en vigueur**. Les chiffres vivent dans `src/data/balance.ts` et
 se règlent avec `node scripts/equilibrage.ts`, qui joue des parties entières.
 
 ## Vision
 
 Une cité côtière antique que l'on regarde vivre et grandir. Le joueur revient plusieurs fois par jour, quelques minutes :
 il répartit ses habitants, lance une construction, puis laisse le temps faire. Jeu détente, solo, sans achat ni
-pression : une absence ne détruit jamais rien.
+pression : une absence ne détruit jamais un bâtiment et coûte un raid au plus.
 
 ## Boucle
 
 1. Répartir les habitants entre bois, vin, science et or.
 2. Dépenser les ressources pour construire ou améliorer.
 3. Le confort attire des habitants, qui produisent davantage mais demandent plus de vin et de logements.
-4. Les stocks se remplissent, une nouvelle amélioration devient possible ; plus tard, la cité s'étend outre-mer.
+4. Les stocks se remplissent, une nouvelle amélioration devient possible ; la cité s'étend outre-mer et se défend.
 
 ## Temps
 
@@ -30,7 +30,7 @@ pression : une absence ne détruit jamais rien.
 | Vin | coteaux | taverne (bonheur) |
 | Marbre | Naxos | palais et temple, à partir du niveau 5 |
 | Cristal | Théra | académie, à partir du niveau 5 |
-| Soufre | Milos | pressoir, à partir du niveau 5 ; armée (étape 5) |
+| Soufre | Milos | pressoir, à partir du niveau 5 ; caserne, chantier naval, archers et trières |
 | Or | habitants sans travail | temple, académie, gages des savants, commerce |
 | Science | savants de l'académie | recherches |
 
@@ -69,8 +69,8 @@ Une partie commence avec un palais et une scierie de niveau 1, 24 habitants, 250
 | Temple | bonheur sans vin | 2 |
 | Académie | postes de savants | 2 |
 | Port | navires marchands : un, puis un de plus tous les trois niveaux ; cale | 4 |
-| Chantier naval | flotte | 5 |
-| Caserne | hoplites | 5 |
+| Chantier naval | trières : deux par niveau | 5 |
+| Caserne | soldats : dix par niveau ; défense +4 % par niveau | 5 |
 
 Coût d'un niveau : `base × 1,75^(niveau − 1)`, avec du vin à partir du niveau 3 pour les édifices nobles ; durée : `20 s × 1,6^(niveau − 1)`, plafonnée à 6 heures.
 
@@ -78,7 +78,7 @@ L'aspect change en trois paliers : I (niveaux 1 à 4), II (5 à 9), III (10 et p
 
 ## Recherche
 
-Quatre branches (économie, vie de la cité, savoir, navigation) de quatre découvertes chacune, apprises dans l'ordre et
+Cinq branches (économie, vie de la cité, savoir, navigation, art de la guerre) de quatre découvertes chacune, apprises dans l'ordre et
 payées en science : 40, 300, 1 800 puis 9 000. Chaque découverte s'ajoute aux autres : production, logement, bonheur,
 prix et durée des chantiers, places dans la file, vitesse, cale et nombre de navires. Liste : `src/data/research.ts`.
 
@@ -92,21 +92,42 @@ prix et durée des chantiers, places dans la file, vitesse, cale et nombre de na
 
 ## Objectifs
 
-Vingt objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
+Vingt-sept objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
 une direction jusqu'au palais 15. Chacun donne une récompense à récupérer.
 
-## Extension (à venir)
+## Colonies
 
-- Colonies sur les autres îles, avec une corruption que le palais compense.
-- Raids et batailles se résolvent seuls, avec un rapport. Une défaite coûte des ressources, jamais un bâtiment.
+Chiffres : `src/data/colonies.ts`.
+
+- Une île accepte une colonie après trois voyages. Trente habitants sans travail partent la fonder ; elle livre ensuite
+  le bien de l'île en continu, sans navire, et s'améliore jusqu'au niveau 10.
+- Le palais fixe leur nombre : une au niveau 4, puis une de plus tous les deux niveaux, six au plus.
+- Corruption : chaque colonie retire 5 % à la production de la cité (bois, vin, or, science) ; chaque niveau de palais
+  au-dessus de 4 en rend 1 %. Les colonies n'en souffrent pas.
+
+## Guerre
+
+Chiffres : `src/data/war.ts`. Tout se résout seul, avec un rapport.
+
+- Hoplite : force 10. Archer : 14 derrière un hoplite, 5 à découvert. Trière : force navale 20, transporte huit soldats.
+  Ils partent des habitants sans travail et touchent une solde ; impayés, ils se battent jusqu'à moitié moins bien.
+- Bataille : la mer d'abord, qui fixe la part des assaillants débarqués (30 % au moins), puis la terre, où le plus fort
+  l'emporte. Plus c'est serré, plus le vainqueur perd de monde. La chance joue pour 10 % et l'écran annonce l'issue :
+  assurée, incertaine ou perdue.
+- Raids : à partir du palais 5, un ordre du joueur attire les pirates, qui arrivent 3 à 5 heures plus tard. Le suivant
+  attend un nouvel ordre : une absence, même d'un mois, coûte un raid au plus. Un raid perdu prend 12 % du bois, du vin
+  et de l'or ; un raid repoussé rapporte.
+- Repaires : quinze, de plus en plus forts, à cinq minutes de mer. Chacun se prend une fois et rapporte or, marbre et
+  cristal.
 
 ## Rythme mesuré
 
 Joueur automatique, une visite par minute : première découverte et premier voyage en 15 minutes, palais 4 en
-31 minutes, 10 en 7 heures, 15 en 2,2 jours. Trois visites par jour : palais 4 en 3 jours, 12 en 11 jours, 14 en
-14 jours ; la file de chantiers est alors ce qui limite, et la recherche l'allonge.
+31 minutes, première colonie et premier repaire en 2,3 heures, palais 10 en 9 heures, 15 en 2,8 jours. Trois visites
+par jour : palais 4 en 3 jours, 8 en 7 jours, 10 en 11 jours ; la file de chantiers est alors ce qui limite, et la recherche l'allonge.
 
 ## À valider en jouant
 
 1. L'intérêt de Syros et de Kéa, que le joueur automatique n'utilise jamais.
-2. La taille de la file pour un joueur qui vient peu.
+2. La force des raids : le joueur automatique, bien armé, ne dit pas ce que ressent un joueur qui oublie sa caserne.
+3. La taille de la file pour un joueur qui vient peu.

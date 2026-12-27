@@ -31,6 +31,26 @@ describe("la sauvegarde", () => {
     expect(state.queue[0]).toEqual({ ...site, paid: { wood: 657, wine: 113 } });
   });
 
+  it("reprend une cité d’avant les colonies, à l’objectif suivant", () => {
+    const s = { ...newGame(0), goals: 16 } as Record<string, unknown>;
+    const { war: _, ...research } = newGame(0).research;
+    for (const key of [
+      "colonies",
+      "army",
+      "training",
+      "expedition",
+      "raidAt",
+      "raidLevel",
+      "repelled",
+      "lair",
+      "battles",
+      "reports",
+    ])
+      delete s[key];
+    const store = memory({ [SAVE_KEY]: JSON.stringify({ v: 2, savedAt: 1, state: { ...s, research } }) });
+    expect(load(store, 1).state).toEqual({ ...newGame(0), goals: 21 });
+  });
+
   it("commence une partie quand il n’y en a pas", () => {
     expect(load(memory(), 7)).toEqual({ state: newGame(7), savedAt: null });
   });

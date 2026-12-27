@@ -13,7 +13,10 @@ import {
   type Job,
   type Resource,
 } from "../data/balance.ts";
+import { ISLAND_IDS, ISLANDS } from "../data/archipelago.ts";
+import { colonyYield, corruption } from "../data/colonies.ts";
 import { perksOf } from "../data/research.ts";
+import { UNIT_IDS, UNITS } from "../data/war.ts";
 import type { GameState } from "./state.ts";
 
 export const HOUR = 3_600_000;
@@ -26,6 +29,10 @@ export interface Economy {
   /** Share of the tavern's demand, then of the scholars' wages, that is met (0 to 1). */
   served: number;
   paid: number;
+  /** Gold paid to the army. */
+  upkeep: number;
+  /** Share of the city’s production lost to corruption. */
+  corruption: number;
   /** May leave 0–100; the screen clamps it. */
   happiness: number;
   /** Citizens per hour, negative when they leave. */
@@ -35,8 +42,20 @@ export interface Economy {
 export const idleCitizens = (s: GameState): number =>
   s.population - s.workers.wood - s.workers.wine - s.workers.science;
 
+export const colonyCount = (s: GameState): number => ISLAND_IDS.filter((id) => s.colonies[id].level > 0).length;
+
+export const corruptionOf = (s: GameState, extra = 0): number => corruption(colonyCount(s) + extra, s.levels.palace);
+
+const upkeepOf = (s: GameState): number =>
+  UNIT_IDS.reduce((sum, u) => sum + UNITS[u].upkeep * (s.army[u] + (s.expedition?.army[u] ?? 0)), 0) *
+  perksOf(s.research).upkeep;
+
 const output = (s: GameState, job: Job): number =>
-  s.workers[job] * JOBS[job].perWorker * yieldBonus(s.levels[JOBS[job].building]) * perksOf(s.research)[job];
+  (1 - corruptionOf(s)) *
+  s.workers[job] *
+  JOBS[job].perWorker *
+  yieldBonus(s.levels[JOBS[job].building]) *
+  perksOf(s.research)[job];
 
 /** An empty stock cannot go down: what is missing is simply not served. */
 const met = (stock: number, income: number, need: number): number =>
@@ -52,9 +71,13 @@ export function economy(s: GameState): Economy {
   const wine = output(s, "wine");
   const demand = tavernDemand(s.levels.tavern);
   const served = met(s.stocks.wine, wine, demand);
-  const taxes = idle * GOLD_PER_CITIZEN * marketBonus(s.levels.market) * perks.gold;
-  const wages = s.workers.science * GOLD_PER_SCHOLAR;
-  const paid = met(s.stocks.gold, taxes, wages);
+  const taxes = idle * GOLD_PER_CITIZEN * marketBonus(s.levels.market) * perks.gold * (1 - corruptionOf(s));
+  const upkeep = upkeepOf(s);
+  const abroad: Record<Resource, number> = { wood: 0, wine: 0, gold: 0, science: 0, marble: 0, crystal: 0, sulphur: 0 };
+  for (const id of ISLAND_IDS) abroad[ISLANDS[id].sells] += colonyYield(id, s.colonies[id].level);
+  const income = taxes + abroad.gold;
+  const wages = s.workers.science * GOLD_PER_SCHOLAR + upkeep;
+  const paid = met(s.stocks.gold, income, wages);
 
   const mood = (citizens: number): number =>
     HAPPINESS.base +
@@ -71,17 +94,17 @@ export function economy(s: GameState): Economy {
 
   return {
     rates: {
-      wood: output(s, "wood"),
+      ...abroad,
+      wood: output(s, "wood") + abroad.wood,
       wine: served < 1 ? 0 : wine - demand,
-      gold: paid < 1 ? 0 : taxes - wages,
-      science: output(s, "science") * paid,
-      marble: 0,
-      crystal: 0,
-      sulphur: 0,
+      gold: paid < 1 ? 0 : income - wages,
+      science: output(s, "science") * paid + abroad.science,
     },
     idle,
     served: s.levels.tavern ? served : 1,
     paid,
+    upkeep,
+    corruption: corruptionOf(s),
     happiness,
     migration: direction ? direction * migration(happiness - HAPPINESS.balance, max) : 0,
   };

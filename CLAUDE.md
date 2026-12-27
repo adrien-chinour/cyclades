@@ -19,6 +19,9 @@ design fait foi pour les règles du jeu, l'architecture pour le code, la directi
 - Une règle de jeu modifiée se reporte dans `docs/game-design.md` dans la même PR.
 - Ikariam inspire les mécaniques seulement : aucun nom propre, texte, visuel ni mise en page repris.
 - Un changement de rendu ou d'interface se vérifie sur captures, bureau et mobile (`scripts/essai/`).
+- Une PR qui touche au jeu ou à l'interface montre le résultat en tête de sa description : une animation courte s'il y a
+  du mouvement ou un enchaînement, puis des captures (bureau, et mobile si l'interface change), avant/après pour une
+  retouche. Images sur la branche orpheline `captures`, dossier de la branche de travail.
 
 ## Workflow agent
 

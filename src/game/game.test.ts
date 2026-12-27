@@ -2,10 +2,28 @@ import { describe, expect, it } from "vite-plus/test";
 import { capacity, costOf, MAX_LEVEL, SPECS, type Resource } from "../data/balance.ts";
 import type { BuildingKind } from "../data/city.ts";
 import { mulberry32 } from "../core/rng.ts";
-import { advance } from "./advance.ts";
+import { advance, shift } from "./advance.ts";
 import { play } from "./bot.ts";
-import { assign, build, cancel, claim, deal, fleet, holdOf, learn, offer, sail } from "./commands.ts";
+import {
+  assign,
+  attack,
+  build,
+  cancel,
+  claim,
+  colonyOffer,
+  deal,
+  drill,
+  fleet,
+  holdOf,
+  learn,
+  offer,
+  sail,
+  settleColony,
+  train,
+} from "./commands.ts";
 import { GOALS } from "./goals.ts";
+import { SETTLERS } from "../data/colonies.ts";
+import { UNITS } from "../data/war.ts";
 import { BRANCHES, BRANCH_IDS, TECH_COST } from "../data/research.ts";
 import { economy, HOUR, stockAt } from "./economy.ts";
 import { newGame, type GameState } from "./state.ts";
@@ -35,6 +53,18 @@ function town(extra: Partial<GameState> = {}): GameState {
   };
 }
 
+/** A town with soldiers, ships and an island ready for a colony. */
+const fort = (extra: Partial<GameState> = {}): GameState => {
+  const s = town();
+  return town({
+    population: 100,
+    levels: { ...s.levels, barracks: 5, shipyard: 3 },
+    army: { hoplite: 12, archer: 8, trireme: 2 },
+    trips: { ...s.trips, syros: 3 },
+    ...extra,
+  });
+};
+
 describe("le temps", () => {
   it("une longue absence donne exactement le même état que des petits pas", () => {
     const rng = mulberry32(1);
@@ -42,7 +72,19 @@ describe("le temps", () => {
     expect(queued.queue).toHaveLength(3);
     const atSea = sail(sail(town(), "syros", "wine", 50, 0), "milos", "wood", 300, 0);
     expect(atSea.voyages).toHaveLength(2);
-    for (const start of [newGame(0), town(), atSea, town({ workers: { wood: 10, wine: 0, science: 20 } }), queued]) {
+    let war = settleColony(fort(), "syros", 0);
+    war = train(train(war, "hoplite", 5, 0), "trireme", 1, 0);
+    war = attack(war, { hoplite: 12, archer: 4, trireme: 2 }, 0);
+    expect(war).toMatchObject({ training: [{ count: 5 }, { count: 1 }], expedition: { level: 1 } });
+    expect(war.raidAt).toBeGreaterThan(0);
+    for (const start of [
+      newGame(0),
+      war,
+      town(),
+      atSea,
+      town({ workers: { wood: 10, wine: 0, science: 20 } }),
+      queued,
+    ]) {
       const end = 60 * HOUR;
       let small = start;
       for (let t = 0; t < end; t += rng() * 20 * MIN) small = advance(small, t);
@@ -84,7 +126,6 @@ describe("les chantiers", () => {
     expect(offer(poor, "palace", 0)).toMatchObject({ refusal: "cost", missing: { wood: 118 } });
     expect(build(poor, "palace", 0).queue).toEqual([]);
     expect(offer(newGame(0), "sawmill", 0).refusal).toBe("palace");
-    expect(offer(newGame(0), "shipyard", 0).refusal).toBe("later");
     const full = build(build(build(town(), "palace", 0), "tavern", 0), "market", 0);
     expect(offer(full, "temple", 0).refusal).toBe("queue");
     expect(offer(town({ levels: { ...town().levels, warehouse: 0 } }), "palace", 0).refusal).toBe("warehouse");
@@ -192,6 +233,89 @@ describe("la recherche", () => {
     expect(busy.queue).toHaveLength(4);
     for (let i = 0; i < 4; i++) busy = cancel(busy, 0, 0);
     expect(busy.stocks).toEqual(s.stocks);
+  });
+});
+
+describe("les colonies", () => {
+  it("prennent des colons et livrent leur bien en continu", () => {
+    const s = fort();
+    const { time } = colonyOffer(s, "syros", 0);
+    const gone = settleColony(s, "syros", 0);
+    expect(gone.population).toBe(s.population - SETTLERS);
+    expect(gone.colonies.syros).toEqual({ level: 0, ends: time * 1000 });
+    const there = advance(gone, time * 1000);
+    expect(there.colonies.syros).toEqual({ level: 1, ends: 0 });
+    expect(economy(there).rates.wood).toBeGreaterThan(economy(s).rates.wood);
+    expect(economy(there).corruption).toBeCloseTo(0.04);
+  });
+
+  it("refusent et disent pourquoi", () => {
+    const s = fort();
+    expect(colonyOffer(s, "thera", 0).refusal).toBe("harbor");
+    expect(colonyOffer(s, "delos", 0).refusal).toBe("trips");
+    expect(colonyOffer(fort({ population: 60 }), "syros", 0).refusal).toBe("citizens");
+    const all = fort({ trips: { ...s.trips, syros: 3, delos: 3 } });
+    expect(colonyOffer(settleColony(all, "syros", 0), "delos", 0).refusal).toBe("palace");
+    expect(colonyOffer(settleColony(all, "syros", 0), "syros", 0).refusal).toBe("busy");
+  });
+});
+
+describe("la guerre", () => {
+  it("forme des soldats avec des habitants libres, dans la limite de la caserne", () => {
+    const s = fort();
+    const { most, time, room } = drill(s, "hoplite", 0);
+    expect(room).toBe(30);
+    const busy = train(s, "hoplite", 999, 0);
+    expect(busy.population).toBe(s.population - most);
+    expect(busy.stocks.gold).toBe(s.stocks.gold - most * UNITS.hoplite.cost.gold!);
+    expect(train(busy, "archer", 1, 0)).toBe(busy);
+    expect(advance(busy, most * time).army.hoplite).toBe(12 + most);
+  });
+
+  it("une longue absence ne coûte qu’un raid, et jamais un bâtiment ni un habitant", () => {
+    const s = assign(town(), "wood", 20, 0);
+    expect(s.raidAt).toBeGreaterThanOrEqual(3 * HOUR);
+    const just = advance(s, s.raidAt - 1);
+    const hit = advance(s, s.raidAt);
+    expect(hit.reports).toHaveLength(1);
+    expect(hit.reports[0]).toMatchObject({ kind: "raid", won: false });
+    expect(hit.stocks.wood).toBeCloseTo(stockAt(just, "wood", s.raidAt) * 0.88, -1);
+    expect(hit.levels).toEqual(just.levels);
+    expect(advance(s, 1000 * HOUR).reports).toHaveLength(1);
+    // The next order draws them again.
+    expect(assign(hit, "wood", 21, s.raidAt).raidAt).toBeGreaterThan(s.raidAt);
+  });
+
+  it("une cité défendue repousse les pirates et garde leur butin", () => {
+    const s = assign(fort(), "wood", 20, 0);
+    const after = advance(s, s.raidAt);
+    expect(after).toMatchObject({ repelled: 1, reports: [{ kind: "raid", won: true, goods: { gold: 80 } }] });
+  });
+
+  it("une expédition ramène le butin et découvre un repaire plus fort", () => {
+    const s = fort();
+    expect(attack(s, { hoplite: 5, archer: 0, trireme: 0 }, 0)).toBe(s);
+    const out = attack(s, { hoplite: 99, archer: 99, trireme: 99 }, 0);
+    expect(out.expedition!.army).toEqual({ hoplite: 12, archer: 4, trireme: 2 });
+    expect(attack(out, { hoplite: 0, archer: 4, trireme: 1 }, 0)).toBe(out);
+    const back = advance(out, out.expedition!.returns);
+    expect(back.expedition).toBeNull();
+    expect(back.lair).toBe(2);
+    expect(back.stocks.marble).toBe(130);
+    expect(back.army.trireme + back.reports[0].lost.trireme).toBe(2);
+  });
+
+  it("suit une horloge corrigée", () => {
+    let s = train(settleColony(fort(), "syros", 0), "hoplite", 3, 0);
+    s = attack(s, s.army, 0);
+    const end = 20 * HOUR;
+    // Moved clocks round differently: stocks are compared to the unit.
+    const round = (g: GameState) => ({
+      ...g,
+      stocks: Object.fromEntries(Object.entries(g.stocks).map(([r, n]) => [r, Math.round(n)])),
+      growth: g.growth.toFixed(6),
+    });
+    expect(round(advance(shift(s, HOUR), end + HOUR))).toEqual(round(shift(advance(s, end), HOUR)));
   });
 });
 

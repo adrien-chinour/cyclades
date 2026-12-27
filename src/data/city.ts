@@ -29,9 +29,9 @@ export const BUILDINGS: Record<BuildingKind, BuildingInfo> = {
   warehouse: { name: "Entrepôt", role: "Garde le bois, le vin et ce que rapportent les navires." },
   sawmill: { name: "Scierie", role: "Débite le bois de la forêt voisine." },
   winepress: { name: "Pressoir", role: "Transforme le raisin des coteaux en vin." },
-  barracks: { name: "Caserne", role: "Forme les hoplites qui défendent la cité." },
+  barracks: { name: "Caserne", role: "Forme les soldats et renforce la défense de la cité." },
   harbor: { name: "Port", role: "Arme les navires qui commercent avec les autres îles." },
-  shipyard: { name: "Chantier naval", role: "Construit et répare les navires." },
+  shipyard: { name: "Chantier naval", role: "Construit les trières, qui défendent la baie et portent tes soldats." },
 };
 
 export interface Slot {

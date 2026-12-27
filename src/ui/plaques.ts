@@ -31,7 +31,7 @@ export class Plaques {
     for (const { slot, el, level } of this.items) {
       const kind: BuildingKind | null = slot.kind;
       const next = kind && offer(game, kind, now);
-      const open = next !== null && next.refusal !== "later";
+      const open = next !== null;
       const text = kind && game.levels[kind] ? String(game.levels[kind]) : open ? "+" : "";
       if (level.textContent !== text) level.textContent = text;
       el.classList.toggle("ready", next !== null && next.refusal === null);
@@ -51,6 +51,9 @@ export class Plaques {
   }
 }
 
+const nameOf = (place: Place): string =>
+  place === "home" ? "Ta cité" : place === "lair" ? "Repaire" : ISLANDS[place].name;
+
 /** Names of the islands on the map. */
 export class IslandNames {
   private readonly items: { place: Place; el: HTMLElement }[];
@@ -64,7 +67,7 @@ export class IslandNames {
       const el = document.createElement("button");
       el.type = "button";
       el.className = "island-name";
-      el.textContent = place === "home" ? "Ta cité" : ISLANDS[place].name;
+      el.textContent = nameOf(place);
       el.addEventListener("click", () => choose(place));
       root.append(el);
       return { place, el };
@@ -73,8 +76,14 @@ export class IslandNames {
 
   refresh(game: GameState, shown: Place | null): void {
     for (const { place, el } of this.items) {
-      el.classList.toggle("far", place !== "home" && game.levels.harbor < ISLANDS[place].harbor);
+      el.classList.toggle(
+        "far",
+        place === "lair" ? !game.levels.shipyard : place !== "home" && game.levels.harbor < ISLANDS[place].harbor,
+      );
       el.classList.toggle("open", place === shown);
+      const level = place !== "home" && place !== "lair" ? game.colonies[place].level : 0;
+      const text = `${nameOf(place)}${level ? ` · ${level}` : ""}`;
+      if (el.textContent !== text) el.textContent = text;
     }
   }
 

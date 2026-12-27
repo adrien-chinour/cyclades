@@ -3,10 +3,27 @@ import { JOBS, MAX_LEVEL, type Job } from "../data/balance.ts";
 import type { BuildingKind } from "../data/city.ts";
 import { BRANCH_IDS } from "../data/research.ts";
 import { advance } from "./advance.ts";
-import { assign, build, claim, deal, fleet, learn, maxWorkers, offer, sail } from "./commands.ts";
-import { stockAt } from "./economy.ts";
-import { GOALS } from "./goals.ts";
+import {
+  assign,
+  attack,
+  build,
+  claim,
+  colonyOffer,
+  deal,
+  drill,
+  fleet,
+  learn,
+  maxWorkers,
+  offer,
+  sail,
+  settleColony,
+  train,
+} from "./commands.ts";
+import { economy, stockAt } from "./economy.ts";
+import { GOALS, WAR_GOALS } from "./goals.ts";
+import { UNIT_IDS } from "../data/war.ts";
 import { newGame, type GameState } from "./state.ts";
+import { assaultForecast } from "./war.ts";
 
 const ORDER: BuildingKind[] = [
   "sawmill",
@@ -17,6 +34,8 @@ const ORDER: BuildingKind[] = [
   "academy",
   "harbor",
   "temple",
+  "barracks",
+  "shipyard",
   "palace",
 ];
 
@@ -28,6 +47,19 @@ function staff(s: GameState, now: number): GameState {
     if (next.levels[JOBS[job].building])
       next = assign(next, job, Math.min(maxWorkers(next, job), Math.round(next.population * share[job])), now);
   return next;
+}
+
+/** Colonies first, then a balanced army, which attacks as soon as it is sure to win. */
+function conquer(s: GameState, now: number): GameState {
+  let next = s;
+  // Jobs are given back by `staff` right after: until then everyone can leave.
+  for (const job of ["wood", "wine", "science"] as Job[]) next = assign(next, job, 0, now);
+  for (const id of ISLAND_IDS) if (!colonyOffer(next, id, now).refusal) next = settleColony(next, id, now);
+  // Gold must keep paying the scholars.
+  if (economy(next).upkeep < next.population * 2)
+    for (const unit of UNIT_IDS.toSorted((a, b) => next.army[a] - next.army[b]))
+      next = train(next, unit, Math.min(5, drill(next, unit, now).most), now);
+  return assaultForecast(next, next.army, economy(next).paid) === "win" ? attack(next, next.army, now) : next;
 }
 
 /** Sends every idle ship for what the coming levels lack most. */
@@ -83,10 +115,12 @@ export function play(every: number, total: number): Run {
       s = claim(s, now);
       if (s.goals > before) goals.push([GOALS[before].text, now]);
     }
-    s = staff(s, now);
+    s = staff(conquer(s, now), now);
     for (const branch of BRANCH_IDS.toSorted((a, b) => s.research[a] - s.research[b])) s = learn(s, branch, now);
     for (let i = 0; i < 6; i++) {
-      const next = ORDER.map((kind) => ({ kind, ...offer(s, kind, now) }))
+      // The army waits for the objectives to speak of it.
+      const next = ORDER.filter((k) => s.goals >= WAR_GOALS.at || (k !== "barracks" && k !== "shipyard"))
+        .map((kind) => ({ kind, ...offer(s, kind, now) }))
         .filter((o) => o.refusal === null)
         .toSorted((a, b) => a.level - b.level)[0];
       if (!next) break;

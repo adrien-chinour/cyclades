@@ -97,6 +97,36 @@ assert.ok(voyage.amount > 0);
 await page.waitForSelector('.fleet:has-text("Syros")');
 await page.click('.dock button:has-text("Cité")');
 
+// A colony, soldiers, then the pirates' lair, on a stronger city.
+await page.addInitScript(() => {
+  if (sessionStorage.getItem("fort")) return;
+  sessionStorage.setItem("fort", "1");
+  const doc = JSON.parse(localStorage.getItem("cyclades.save")!);
+  const { state } = doc;
+  Object.assign(state, { population: 110, workers: { wood: 0, wine: 0, science: 0 }, voyages: [] });
+  Object.assign(state.levels, { palace: 5, warehouse: 5, barracks: 3, shipyard: 2 });
+  Object.assign(state.stocks, { wood: 3000, wine: 1000, gold: 1500, sulphur: 200 });
+  state.trips.syros = 3;
+  Object.assign(state.army, { hoplite: 10, trireme: 2 });
+  localStorage.setItem("cyclades.save", JSON.stringify(doc));
+});
+await page.reload();
+await page.waitForFunction(() => window.cyclades?.game.levels.barracks === 3);
+await page.click('.dock button:has-text("Archipel")');
+await page.evaluate(() => window.cyclades.view.settle());
+await page.click('.island-name:text-is("Syros")');
+await page.click('.colony button:text-is("Fonder une colonie")');
+assert.ok((await game()).colonies.syros.ends > 0);
+assert.ok((await game()).raidAt > 0, "un ordre attire les pirates");
+await page.click(".threat");
+await page.click('.unit[aria-label="Hoplites"] .act');
+assert.equal((await game()).training[0].unit, "hoplite");
+await page.click('button:text-is("Attaquer le repaire")');
+assert.equal((await game()).expedition?.army.trireme, 2);
+await page.click('.island-name:text-is("Repaire")');
+assert.match((await page.textContent(".army"))!, /Assaut du repaire 1/);
+await page.keyboard.press("Escape");
+
 await page.click('button[aria-label="Menu"]');
 await page.click("text=Nouvelle partie");
 await page.click("text=Effacer et recommencer");

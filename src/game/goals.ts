@@ -1,5 +1,6 @@
 import type { Cost } from "../data/balance.ts";
 import { BUILDINGS, type BuildingKind } from "../data/city.ts";
+import { colonyCount } from "./economy.ts";
 import type { GameState } from "./state.ts";
 
 export interface Goal {
@@ -10,7 +11,7 @@ export interface Goal {
   target: number;
   reward: Cost;
   /** Where to go: a building, or one of the other screens. */
-  where: BuildingKind | "research" | "archipelago";
+  where: BuildingKind | "research" | "archipelago" | "army";
 }
 
 const THE: Partial<Record<BuildingKind, string>> = {
@@ -20,6 +21,8 @@ const THE: Partial<Record<BuildingKind, string>> = {
   market: "l’agora",
   academy: "l’académie",
   harbor: "le port",
+  barracks: "la caserne",
+  shipyard: "le chantier naval",
 };
 const level = (kind: BuildingKind, target: number, hint: string, reward: Cost): Goal => ({
   text: target === 1 ? `Construire ${THE[kind]}` : `${BUILDINGS[kind].name} au niveau ${target}`,
@@ -30,6 +33,9 @@ const level = (kind: BuildingKind, target: number, hint: string, reward: Cost): 
   where: kind,
 });
 const total = (record: Record<string, number>): number => Object.values(record).reduce((a, b) => a + b, 0);
+
+/** Where the objectives of version 3 (colonies and war) were inserted, for older saves. */
+export const WAR_GOALS = { at: 15, count: 5 };
 
 /** One objective at a time: the first ones teach the game, the last ones give it a direction. */
 export const GOALS: readonly Goal[] = [
@@ -84,6 +90,32 @@ export const GOALS: readonly Goal[] = [
     where: "archipelago",
   },
   {
+    text: "Fonder une colonie",
+    hint: "Une île accepte tes colons après trois voyages.",
+    now: colonyCount,
+    target: 1,
+    reward: { wood: 1500, gold: 400 },
+    where: "archipelago",
+  },
+  level("barracks", 1, "Des pirates rôdent : il te faut des soldats.", { gold: 200 }),
+  {
+    text: "Réunir 10 hoplites",
+    hint: "Ils se forment depuis l’écran Armée.",
+    now: (s) => s.army.hoplite + (s.expedition?.army.hoplite ?? 0),
+    target: 10,
+    reward: { sulphur: 80, gold: 200 },
+    where: "army",
+  },
+  level("shipyard", 1, "Les trières défendent la baie et portent tes soldats.", { sulphur: 80, wood: 800 }),
+  {
+    text: "Prendre un repaire de pirates",
+    hint: "Une trière porte huit soldats.",
+    now: (s) => s.lair - 1,
+    target: 1,
+    reward: { crystal: 80, marble: 80 },
+    where: "army",
+  },
+  {
     text: "Faire 6 découvertes",
     hint: "Une académie plus haute accueille plus de savants.",
     now: (s) => total(s.research),
@@ -107,6 +139,22 @@ export const GOALS: readonly Goal[] = [
     target: 12,
     reward: { crystal: 1500, sulphur: 1000 },
     where: "research",
+  },
+  {
+    text: "Prendre 8 repaires de pirates",
+    hint: "Hoplites et archers en nombre égal frappent le plus fort.",
+    now: (s) => s.lair - 1,
+    target: 8,
+    reward: { gold: 8000, sulphur: 1500 },
+    where: "army",
+  },
+  {
+    text: "Gouverner 4 colonies",
+    hint: "Le palais fixe leur nombre et limite la corruption.",
+    now: colonyCount,
+    target: 4,
+    reward: { wood: 60_000, wine: 20_000 },
+    where: "archipelago",
   },
   level("palace", 15, "Le sommet : ta cité domine les Cyclades.", { gold: 50_000 }),
 ];

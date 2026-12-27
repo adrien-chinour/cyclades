@@ -15,21 +15,24 @@ import {
 } from "../data/balance.ts";
 import { BUILDINGS, type BuildingKind, type Slot } from "../data/city.ts";
 import { BRANCH_IDS, BRANCHES, perksOf, TECH_COST, type Branch } from "../data/research.ts";
+import { colonySlots, colonyYield, corruption, SETTLERS } from "../data/colonies.ts";
+import { garrison, trainingSpeed, UNIT_IDS, UNITS, WALLS, type Army, type Unit } from "../data/war.ts";
 import { clamp } from "../core/math.ts";
-import { deal, fleet, holdOf, maxWorkers, offer } from "../game/commands.ts";
-import { capOf, economy, HOUR, roomFor, stockAt, type Economy } from "../game/economy.ts";
+import { colonyOffer, deal, fleet, holdOf, maxWorkers, offer } from "../game/commands.ts";
+import { capOf, colonyCount, corruptionOf, economy, HOUR, roomFor, stockAt, type Economy } from "../game/economy.ts";
 import { GOALS } from "../game/goals.ts";
-import type { GameState } from "../game/state.ts";
+import type { GameState, Report } from "../game/state.ts";
 import type { Hour } from "../render/light.ts";
-import type { Portraits, Token } from "../render/portraits.ts";
+import { ArmyScreen, ReportLine, Threat, Trainer } from "./army.tsx";
+import { capital, portraits, Price, Title, TokenImage } from "./parts.tsx";
 import { formatCode } from "../save/cloud.ts";
 import type { CloudDoc } from "../save/protocol.ts";
 import type { CloudStatus, CloudView } from "../save/sync.ts";
-import { amount, rate, refusalText, RESOURCE_NAMES, span } from "./format.ts";
+import { amount, colonyText, rate, refusalText, RESOURCE_NAMES, span } from "./format.ts";
 import { play, setSound, soundOn } from "./sound.ts";
 
 export type Light = Hour | "auto";
-export type Screen = "city" | "archipelago" | "research";
+export type Screen = "city" | "archipelago" | "army" | "research";
 
 /** What happened while the game was closed. */
 export interface Absence {
@@ -39,6 +42,9 @@ export interface Absence {
   built: [BuildingKind, number][];
   /** Ships that came back. */
   landed: number;
+  /** Colonies founded or grown. */
+  colonies: [IslandId, number][];
+  reports: Report[];
 }
 
 export interface UiState {
@@ -62,6 +68,9 @@ export interface UiActions {
   assign: (job: Job, count: number) => void;
   learn: (branch: Branch) => void;
   sail: (island: IslandId, gives: Resource, amount: number) => void;
+  settle: (island: IslandId) => void;
+  train: (unit: Unit, count: number) => void;
+  attack: (army: Army) => void;
   claim: () => void;
   go: (screen: Screen) => void;
   setLight: (light: Light) => void;
@@ -74,12 +83,6 @@ export interface UiActions {
   cloudChoose: (keep: "local" | "remote") => void;
   closeAbsence: () => void;
   restart: () => void;
-}
-
-/** Set by main.tsx before the first render. */
-let portraits: Portraits;
-export function usePortraits(value: Portraits): void {
-  portraits = value;
 }
 
 interface Props {
@@ -95,9 +98,6 @@ const LIGHTS: readonly [Light, string][] = [
   ["nuit", "Nuit"],
 ];
 
-const capital = (text: string): string => text[0].toUpperCase() + text.slice(1);
-const entries = (cost: Partial<Record<Resource, number>>) => Object.entries(cost) as [Resource, number][];
-
 export function App({ state, actions }: Props) {
   const e = economy(state.game);
   const { screen, selected, island } = state;
@@ -105,7 +105,12 @@ export function App({ state, actions }: Props) {
     <>
       <Bar state={state} e={e} />
       <div class="side">
-        {screen !== "research" && <GoalCard state={state} actions={actions} />}
+        {(screen === "city" || screen === "archipelago") && (
+          <>
+            <GoalCard state={state} actions={actions} />
+            <Threat state={state} e={e} actions={actions} />
+          </>
+        )}
         {screen === "city" && <Queue state={state} actions={actions} />}
         {screen === "archipelago" && <Fleet state={state} actions={actions} />}
       </div>
@@ -126,15 +131,12 @@ export function App({ state, actions }: Props) {
       {screen === "archipelago" && island && (
         <IslandPanel key={island} id={island} state={state} e={e} actions={actions} />
       )}
+      {screen === "army" && <ArmyScreen state={state} e={e} actions={actions} />}
       {screen === "research" && <Research state={state} e={e} actions={actions} />}
       {state.absence && !state.cloud.conflict && <Welcome absence={state.absence} actions={actions} />}
       {state.cloud.conflict && <Choice state={state} remote={state.cloud.conflict.doc} actions={actions} />}
     </>
   );
-}
-
-function TokenImage({ name }: { name: Token }) {
-  return <img class="token" src={portraits.token(name)} alt="" draggable={false} />;
 }
 
 /** Goods from other islands only show once they matter. */
@@ -197,6 +199,7 @@ const ICONS = {
   city: "M3 9.5 12 4l9 5.5M4 20h16M6 12v5.5M10 12v5.5M14 12v5.5M18 12v5.5M4 9.5h16",
   archipelago:
     "M12 3v12M12 4c4 1.5 6 5 6 9h-6M12 6c-2.5 1.5-4 4-4.5 7H12M3.5 16.5h17c-1 2.5-3 4-5 4h-7c-2 0-4-1.5-5-4Z",
+  army: "M12 3.5c3 1.7 5 2.2 7.5 2.3 0 7-2 11.5-7.5 14.7C6.500 17.300 4.500 12.800 4.500 5.800 7 5.700 9 5.200 12 3.500ZM12 7.500v9M8.500 11h7",
   research:
     "M7 4h11v13M7 4a2 2 0 0 0-2 2v2h4M7 4a2 2 0 0 1 2 2v11.5a2.5 2.5 0 0 0 2.5 2.5H18a2.5 2.5 0 0 0 2.5-2.5V17h-9M12 8.5h3.5M12 12h3.5",
   menu: "M5 7h14M5 12h14M5 17h14",
@@ -213,7 +216,7 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
 const affordable = (game: GameState, branch: Branch, science: number): boolean =>
   game.research[branch] < BRANCHES[branch].techs.length && science >= TECH_COST[game.research[branch]];
 
-/** Way around the game: the three screens and the menu. */
+/** Way around the game: the four screens and the menu. */
 function Dock({ state, actions }: Props) {
   const { game, now, screen } = state;
   const [menu, setMenu] = useState(false);
@@ -222,11 +225,13 @@ function Dock({ state, actions }: Props) {
   const waiting: Record<Screen, number> = {
     city: 0,
     archipelago: fleet(game) - game.voyages.length,
+    army: 0,
     research: BRANCH_IDS.filter((b) => affordable(game, b, science)).length,
   };
   const names: [Screen, string, string][] = [
     ["city", "Cité", ""],
     ["archipelago", "Archipel", "navires à quai"],
+    ["army", "Armée", ""],
     ["research", "Recherche", "découvertes possibles"],
   ];
   return (
@@ -450,7 +455,11 @@ function GoalCard({ state, actions }: Props) {
       <button
         type="button"
         class="aim"
-        onClick={() => (where === "research" || where === "archipelago" ? actions.go(where) : actions.select(where))}
+        onClick={() =>
+          where === "research" || where === "archipelago" || where === "army"
+            ? actions.go(where)
+            : actions.select(where)
+        }
       >
         <b>{goal.text}</b>
         <span class="hint">{done ? "Objectif atteint !" : goal.hint}</span>
@@ -472,26 +481,6 @@ function GoalCard({ state, actions }: Props) {
         )}
       </div>
     </section>
-  );
-}
-
-function Price({
-  cost,
-  missing = {},
-}: {
-  cost: Partial<Record<Resource, number>>;
-  missing?: Partial<Record<Resource, number>>;
-}) {
-  return (
-    <ul class="price">
-      {entries(cost).map(([r, n]) => (
-        <li key={r} class={missing[r] ? "lack" : ""} title={capital(RESOURCE_NAMES[r])}>
-          <TokenImage name={r} />
-          <span class="sr">{RESOURCE_NAMES[r]} </span>
-          {amount(n)}
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -531,6 +520,7 @@ function Queue({ state, actions }: Props) {
 
 function Fleet({ state, actions }: Props) {
   const { game, now } = state;
+  const { expedition } = game;
   const ships = fleet(game);
   if (!ships)
     return (
@@ -566,6 +556,22 @@ function Fleet({ state, actions }: Props) {
               <i style={{ transform: `scaleX(${clamp((now - v.leaves) / (v.returns - v.leaves), 0, 1)})` }} />
             </li>
           ))}
+        {expedition && (
+          <li>
+            <button type="button" class="row" onClick={() => actions.go("army")}>
+              <TokenImage name="trireme" />
+              <span>
+                <b>{expedition.fought ? "Retour de l’expédition" : `Assaut du repaire ${expedition.level}`}</b>
+                <small>dans {span((expedition.fought ? expedition.returns : expedition.strikes) - now)}</small>
+              </span>
+            </button>
+            <i
+              style={{
+                transform: `scaleX(${clamp((now - expedition.leaves) / (expedition.returns - expedition.leaves), 0, 1)})`,
+              }}
+            />
+          </li>
+        )}
       </ol>
     </section>
   );
@@ -586,6 +592,8 @@ function effects(game: GameState, kind: BuildingKind, level: number): [string, s
       return [
         ["Habitants au plus", String(roomFor(game, level))],
         ["Niveau permis ailleurs", String(level)],
+        ["Colonies au plus", String(colonySlots(level))],
+        ...(colonyCount(game) ? [["Corruption", `${Math.round(corruptionOf(then) * 100)} %`] as [string, string]] : []),
       ];
     case "warehouse":
       return [["Réserve de chaque bien", amount(capacity(level))]];
@@ -598,6 +606,17 @@ function effects(game: GameState, kind: BuildingKind, level: number): [string, s
       return [["Bonheur", `+${HAPPINESS.perTemple * level}`]];
     case "market":
       return [["Or par habitant libre", `${amount(GOLD_PER_CITIZEN * marketBonus(level) * perks.gold)}/h`]];
+    case "barracks":
+      return [
+        ["Soldats au plus", String(garrison(kind, level))],
+        ["Défense de la cité", `+${Math.round(WALLS * level * 100)} %`],
+        ["Formation", `×${trainingSpeed(level).toLocaleString("fr-FR")}`],
+      ];
+    case "shipyard":
+      return [
+        ["Trières au plus", String(garrison(kind, level))],
+        ["Formation", `×${trainingSpeed(level).toLocaleString("fr-FR")}`],
+      ];
     case "harbor":
       return [
         ["Navires", String(fleet(then))],
@@ -630,8 +649,8 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
   const before = effects(game, kind, next.level - 1);
   const after = effects(game, kind, next.level);
   const reason = refusalText(next, e.rates);
-  const open = next.refusal !== "later" && next.refusal !== "max";
-  const look = next.refusal === "later" ? null : nextLook(level);
+  const open = next.refusal !== "max";
+  const look = nextLook(level);
   const abroad = next.refusal === "cost" && (["marble", "crystal", "sulphur"] as const).some((r) => next.missing[r]);
   return (
     <section class="panel box" aria-label={BUILDINGS[kind].name}>
@@ -653,6 +672,16 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
             Le vin manque : la taverne n’est servie qu’à {Math.round(e.served * 100)} %. Affecte plus d’habitants au
             pressoir.
           </p>
+        )}
+        {(kind === "barracks" || kind === "shipyard") && level > 0 && (
+          <>
+            {UNIT_IDS.filter((u) => UNITS[u].building === kind).map((u) => (
+              <Trainer key={u} unit={u} state={state} actions={actions} />
+            ))}
+            <button type="button" class="plain wide" onClick={() => actions.go("army")}>
+              Ouvrir l’armée
+            </button>
+          </>
         )}
         {kind === "academy" && level > 0 && (
           <button type="button" class="plain wide" onClick={() => actions.go("research")}>
@@ -699,20 +728,6 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
   );
 }
 
-function Title({ text, level, close }: { text: string; level?: number; close?: () => void }) {
-  return (
-    <div class="title">
-      <h2>{text}</h2>
-      {level ? <span class="level">niveau {level}</span> : null}
-      {close && (
-        <button type="button" class="cross" aria-label="Fermer" onClick={close}>
-          ×
-        </button>
-      )}
-    </div>
-  );
-}
-
 /** An island and what can be exchanged there. */
 function IslandPanel({ id, state, e, actions }: Props & { id: IslandId; e: Economy }) {
   const { game, now } = state;
@@ -728,6 +743,7 @@ function IslandPanel({ id, state, e, actions }: Props & { id: IslandId; e: Econo
       <Title text={island.name} close={() => actions.chooseIsland(null)} />
       <div class="body">
         <p>{island.about}</p>
+        {game.colonies[id].level > 0 && <Colony id={id} state={state} e={e} actions={actions} />}
         {refusal === "harbor" ? (
           <>
             <p class="note">
@@ -792,9 +808,73 @@ function IslandPanel({ id, state, e, actions }: Props & { id: IslandId; e: Econo
             >
               Envoyer un navire
             </button>
+            {!game.colonies[id].level && <Colony id={id} state={state} e={e} actions={actions} />}
           </>
         )}
       </div>
+    </section>
+  );
+}
+
+/** Our colony on an island, or what it takes to found one. */
+function Colony({ id, state, e, actions }: Props & { id: IslandId; e: Economy }) {
+  const { game, now } = state;
+  const { level, ends } = game.colonies[id];
+  const next = colonyOffer(game, id, now);
+  const good = RESOURCE_NAMES[ISLANDS[id].sells];
+  const reason = colonyText(next, e.rates, game.trips[id]);
+  const known = next.refusal !== "max" && next.refusal !== "trips" && !ends;
+  const count = colonyCount(game);
+  const share = (n: number): string => `${Math.round(n * 100)} %`;
+  return (
+    <section class="colony" aria-label="Colonie">
+      <h3>Colonie {level > 0 && <small>niveau {level}</small>}</h3>
+      {level > 0 && (
+        <p>
+          Elle livre {amount(colonyYield(id, level))} de {good} par heure.
+        </p>
+      )}
+      {ends > 0 && (
+        <div class="batch">
+          <span>
+            {level ? `Niveau ${level + 1}` : "Tes colons s’installent"}, {span(ends - now)}
+          </span>
+          <i style={{ transform: `scaleX(${clamp(1 - (ends - now) / (next.time * 1000), 0, 1)})` }} />
+        </div>
+      )}
+      {!level && !ends && <p>{SETTLERS} colons y fondent un comptoir qui livre le bien de l’île sans navire.</p>}
+      {known && (
+        <>
+          <dl>
+            <div>
+              <dt>{capital(good)}</dt>
+              <dd>
+                {level > 0 && <span>{rate(colonyYield(id, level))} → </span>}
+                <b>{rate(colonyYield(id, level + 1))}</b>
+              </dd>
+            </div>
+            {!level && (
+              <div>
+                <dt>Corruption de la cité</dt>
+                <dd>
+                  <span>{share(corruption(count, game.levels.palace))} → </span>
+                  <b>{share(corruption(count + 1, game.levels.palace))}</b>
+                </dd>
+              </div>
+            )}
+          </dl>
+          <div class="cost">
+            <Price cost={next.cost} missing={next.missing} />
+            <span class="time">{span(next.time * 1000)}</span>
+          </div>
+        </>
+      )}
+      {reason && <p class="reason">{reason}</p>}
+      {known && (
+        <button type="button" class="act main" disabled={next.refusal !== null} onClick={() => actions.settle(id)}>
+          {level ? "Agrandir la colonie" : "Fonder une colonie"}
+        </button>
+      )}
     </section>
   );
 }
@@ -803,7 +883,7 @@ function Research({ state, e, actions }: Props & { e: Economy }) {
   const { game, now } = state;
   const science = stockAt(game, "science", now, e);
   return (
-    <section class="research box" aria-label="Recherche">
+    <section class="research sheet box" aria-label="Recherche">
       <Title text="Recherche" close={() => actions.go("city")} />
       <div class="body">
         {game.levels.academy === 0 ? (
@@ -948,6 +1028,20 @@ function Welcome({ absence, actions }: { absence: Absence; actions: UiActions })
                     {BUILDINGS[kind].name} : niveau {level}
                   </span>
                 </li>
+              ))}
+            </ul>
+          )}
+          {absence.colonies.map(([id, level]) => (
+            <p key={id}>
+              {level === 1
+                ? `Ta colonie de ${ISLANDS[id].name} est fondée.`
+                : `Colonie de ${ISLANDS[id].name} : niveau ${level}.`}
+            </p>
+          ))}
+          {absence.reports.length > 0 && (
+            <ul class="reports">
+              {absence.reports.map((r) => (
+                <ReportLine key={r.at} report={r} />
               ))}
             </ul>
           )}

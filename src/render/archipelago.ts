@@ -2,21 +2,28 @@ import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { clamp, lerp, smoothstep } from "../core/math.ts";
 import { mulberry32 } from "../core/rng.ts";
-import { HOME, ISLAND_IDS, ISLANDS, type IslandId } from "../data/archipelago.ts";
+import { HOME, ISLAND_IDS, ISLANDS, LAIR, type IslandId } from "../data/archipelago.ts";
 import { wobble } from "../data/relief.ts";
-import type { Voyage } from "../game/state.ts";
 import { house } from "./buildings.ts";
 import { C, geometry, Model, paint } from "./kit.ts";
 import { boat } from "./life.ts";
 import { Daylight, type Hour } from "./light.ts";
 import { buildSea, type Sea } from "./sea.ts";
 
-export type Place = IslandId | "home";
+export type Place = IslandId | "home" | "lair";
 
-const PLACES = { home: HOME, ...ISLANDS };
+/** A ship that goes somewhere and comes back. */
+export interface Route {
+  to: Place;
+  leaves: number;
+  returns: number;
+}
+
+const PLACES = { home: HOME, lair: LAIR, ...ISLANDS };
 /** Bare rock colour of each island: the goods show from afar. */
 const ROCKS: Record<Place, number> = {
   home: 0xbfae93,
+  lair: 0x5d5560,
   syros: 0xa99a78,
   delos: 0xd9c79c,
   naxos: 0xf0ece4,
@@ -90,6 +97,25 @@ function land(): THREE.Mesh {
   return mesh;
 }
 
+function pennant(m: Model, color: number, foot: number): void {
+  m.beam([0, foot, 0], [0, foot + 2.4, 0], 0.12, C.woodDark);
+  m.box(1.5, 0.8, 0.06, color, [0.8, foot + 1.5, 0]);
+}
+
+/** A colony: a few houses of ours by the shore, under a clay-red banner. */
+function colony(id: IslandId): THREE.Group {
+  const m = new Model(50);
+  const p = PLACES[id];
+  for (const [i, a] of [-0.45, 0, 0.45].entries()) {
+    const [x, z] = [p.x + Math.sin(a) * p.r * 0.66, p.z + Math.cos(a) * p.r * 0.66];
+    m.group({ at: [x, heightAt(x, z) - 0.1, z], scale: [0.5, 0.5, 0.5] }, () => {
+      house(m, 2.4, 2, 1.8, 1, true);
+      if (i === 1) pennant(m, C.crimson, 1.8);
+    });
+  }
+  return m.build();
+}
+
 /** Villages, trees and the goods of each island. */
 function settle(): THREE.Group {
   const m = new Model(31);
@@ -101,7 +127,7 @@ function settle(): THREE.Group {
       const [x, z] = [p.x + Math.sin(a) * r, p.z + Math.cos(a) * r];
       const y = heightAt(x, z);
       if (y < 0.5 || y > p.peak * 0.75) continue;
-      if (homes < (id === "home" ? 14 : 7) && z > p.z - 1) {
+      if (id !== "lair" && homes < (id === "home" ? 14 : 7) && z > p.z - 1) {
         homes++;
         m.group({ at: [x, y - 0.08, z], rot: [0, m.rng() - 0.5, 0], scale: [0.36, 0.36, 0.36] }, () =>
           house(m, 2, 1.7, 1.4, 1, i % 3 === 0),
@@ -114,6 +140,12 @@ function settle(): THREE.Group {
         m.add(new THREE.OctahedronGeometry(0.3), 0x9fe3ee, { at: [x, y + 0.25, z], scale: [0.6, 1.5, 0.6] });
     }
   }
+  // The pirates' tower and its black flag.
+  m.group({ at: [LAIR.x + 0.4, heightAt(LAIR.x + 0.4, LAIR.z + 1.6) - 0.3, LAIR.z + 1.6] }, () => {
+    m.cyl(0.85, 0.65, 2.6, 0x6d5f58, [0, 0, 0], 8);
+    m.cyl(0.85, 0.85, 0.4, 0x4c4240, [0, 2.6, 0], 8);
+    pennant(m, 0x1c1719, 3);
+  });
   // Our acropolis, to know home at a glance.
   m.group({ at: [HOME.x, heightAt(HOME.x, HOME.z) - 0.15, HOME.z], scale: [0.42, 0.42, 0.42] }, () => {
     m.box(4, 0.4, 5.6, C.marble);
@@ -132,6 +164,7 @@ export class ArchipelagoView {
   private readonly daylight: Daylight;
   private readonly sea: Sea;
   private readonly ships: THREE.Group[] = [];
+  private readonly colonies = new Map<IslandId, THREE.Group>();
   private readonly hits: THREE.Mesh[] = [];
   private readonly ring: THREE.Mesh;
   private readonly rest = new THREE.Vector3();
@@ -189,6 +222,17 @@ export class ArchipelagoView {
     this.controls.update();
   }
 
+  /** Shows our houses on the islands of `ids`. */
+  setColonies(ids: readonly IslandId[]): void {
+    for (const id of ids)
+      if (!this.colonies.has(id)) {
+        const group = colony(id);
+        this.colonies.set(id, group);
+        this.scene.add(group);
+      }
+    for (const [id, group] of this.colonies) group.visible = ids.includes(id);
+  }
+
   setHour(hour: Hour): void {
     this.daylight.set(hour);
   }
@@ -237,7 +281,7 @@ export class ArchipelagoView {
   }
 
   /** Ships follow a curve out, and come back along it. */
-  private place(voyages: readonly Voyage[], now: number, t: number): void {
+  private place(voyages: readonly Route[], now: number, t: number): void {
     while (this.ships.length < voyages.length) {
       const ship = boat(0.62, [C.crimson, C.saffron, C.aegean][this.ships.length % 3], true, this.ships.length + 20);
       this.ships.push(ship);
@@ -249,7 +293,7 @@ export class ArchipelagoView {
       const v = voyages[i];
       const k = clamp((now - v.leaves) / (v.returns - v.leaves), 0, 1);
       const u = k < 0.5 ? k * 2 : 2 - k * 2;
-      const [from, to] = [HOME, ISLANDS[v.island]];
+      const [from, to] = [HOME, PLACES[v.to]];
       const far = Math.hypot(to.x - from.x, to.z - from.z);
       // From shore to shore, bent sideways so that two ships of one route do not overlap.
       const [a, b] = [(from.r * 1.12) / far, 1 - (to.r * 1.12) / far];
@@ -268,7 +312,7 @@ export class ArchipelagoView {
     }
   }
 
-  frame(renderer: THREE.WebGLRenderer, voyages: readonly Voyage[], now: number, t: number, dt: number): void {
+  frame(renderer: THREE.WebGLRenderer, voyages: readonly Route[], now: number, t: number, dt: number): void {
     this.sea.time.value = t;
     this.daylight.update(dt);
     this.place(voyages, now, t);
@@ -288,4 +332,4 @@ export class ArchipelagoView {
   }
 }
 
-export const PLACE_IDS: readonly Place[] = ["home", ...ISLAND_IDS];
+export const PLACE_IDS: readonly Place[] = ["home", "lair", ...ISLAND_IDS];

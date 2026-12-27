@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { clamp } from "../core/math.ts";
 import { heightAt } from "../data/relief.ts";
-import type { Voyage } from "../game/state.ts";
-import { ArchipelagoView, type Place } from "./archipelago.ts";
+import type { IslandId } from "../data/archipelago.ts";
+import { ArchipelagoView, type Place, type Route } from "./archipelago.ts";
 import { SLOTS, type BuildingKind, type Slot, type Tier } from "../data/city.ts";
 import { buildBuilding, buildScaffold, house } from "./buildings.ts";
 import { C, dispose, Model } from "./kit.ts";
@@ -198,6 +198,10 @@ export class CityView {
   }
 
   /** Rebuilds only what differs from the last call. */
+  setColonies(ids: readonly IslandId[]): void {
+    this.archipelago?.setColonies(ids);
+  }
+
   setCity(tiers: Tiers, population: number, work: BuildingKind | null): void {
     const houses = Math.min(MAX_HOUSES, Math.round(population / 5));
     this.setWork(work);
@@ -297,7 +301,7 @@ export class CityView {
   }
 
   /** Draws a frame; `t` and `dt` in seconds, `now` in game time. */
-  frame(t: number, dt: number, voyages: readonly Voyage[], now: number): void {
+  frame(t: number, dt: number, voyages: readonly Route[], now: number): void {
     this.adapt(dt);
     if (this.frames++ % SHADOW_EVERY === 0) this.renderer.shadowMap.needsUpdate = true;
     if (this.atSea) {

@@ -22,6 +22,9 @@ export interface Island {
 
 export const HOME = { x: 2, z: 7, r: 9, peak: 4.5 };
 
+/** Where the pirates hide. */
+export const LAIR = { x: 1, z: -21, r: 4.2, peak: 5 };
+
 export const ISLANDS: Record<IslandId, Island> = {
   syros: {
     name: "Syros",
