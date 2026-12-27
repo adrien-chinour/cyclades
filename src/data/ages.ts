@@ -17,7 +17,11 @@ export const AGES: readonly Age[] = [
     name: "Âge de la Cité",
     palace: 5,
     text: "Les voiles qui passent au large connaissent maintenant ton port. Les dieux aussi.",
-    opens: ["Choisis au temple le dieu qui protégera la cité.", "Des pirates s’intéressent à tes réserves."],
+    opens: [
+      "Choisis au temple le dieu qui protégera la cité.",
+      "Des visiteurs entreront dans la baie. Ils attendent ta réponse, même longtemps.",
+      "Des pirates s’intéressent à tes réserves.",
+    ],
   },
   {
     name: "Âge de la Puissance",

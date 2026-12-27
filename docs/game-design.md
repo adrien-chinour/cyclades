@@ -92,7 +92,7 @@ prix et durée des chantiers, places dans la file, vitesse, cale et nombre de na
 
 ## Objectifs
 
-Trente objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
+Trente et un objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
 une direction jusqu'au palais 15. Chacun donne une récompense à récupérer.
 
 ## Âges et dieu protecteur
@@ -102,13 +102,25 @@ Chiffres et textes : `src/data/ages.ts`.
 | Âge | Palais | S'ouvrent |
 |---|---|---|
 | Village | 1 à 4 | la cité, la recherche, le commerce, les colonies |
-| Cité | 5 à 9 | le dieu protecteur, les raids |
+| Cité | 5 à 9 | le dieu protecteur, les visiteurs, les raids |
 | Puissance | 10 à 14 | les odyssées, les bâtiments uniques |
 | Légende | 15 | |
 
 - Chaque nouvel âge s'annonce une fois.
 - Le temple honore un dieu parmi six, avec un avantage et une contrepartie. Le choix tient jusqu'au prochain âge : trois
   choix au plus dans la vie d'une cité. Sa statue se dresse près du temple.
+
+## Visiteurs
+
+Chiffres et textes : `src/data/visitors.ts`. À partir du palais 5.
+
+- Un navire à voile pourpre jette l'ancre dans la baie avec une demande et deux ou trois réponses. Il **attend aussi
+  longtemps qu'il le faut** : un seul à la fois, et le suivant ne vient que 6 à 12 heures après la réponse.
+- Chaque réponse annonce ce qu'elle coûte et rapporte : biens, habitants, soldats, renom. Une au moins ne coûte rien.
+  Les montants suivent le palais (une unité vaut trois dixièmes d'un entrepôt de même niveau).
+- Certaines réponses ont une suite, un à trois jours plus tard. Deux d'entre elles peuvent décevoir, jamais coûter plus.
+- Douze visiteurs, qui passent tous avant qu'un ne revienne, et dix suites.
+- Renom : un point de bonheur par point, dix au plus.
 
 ## Bâtiments uniques
 

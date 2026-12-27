@@ -3,6 +3,7 @@ import type { Perks } from "../data/research.ts";
 import { BRANCH_IDS, perksOf } from "../data/research.ts";
 import { UNIQUE_IDS, UNIQUES } from "../data/unique.ts";
 import { RELICS } from "../data/odyssey.ts";
+import { RENOWN_MOST } from "../data/visitors.ts";
 import type { GameState } from "./state.ts";
 
 /** However many bonuses add up, nothing becomes free or instant. */
@@ -15,10 +16,11 @@ export const scaled = (perks: Partial<Perks>, by: number): Partial<Perks> =>
 const sources = (s: GameState): Partial<Perks>[] => [
   ...s.shown.map((id) => RELICS[id].perks),
   ...UNIQUE_IDS.filter((k) => s.levels[k]).map((k) => scaled(UNIQUES[k].perks, s.levels[k])),
+  { mood: Math.min(RENOWN_MOST, s.renown) },
   ...(s.god ? [GODS[s.god].perks] : []),
 ];
 const keyOf = (s: GameState): string =>
-  `${BRANCH_IDS.map((b) => s.research[b]).join("")}|${s.shown.join()}|${s.god}|${UNIQUE_IDS.map((k) => s.levels[k]).join("")}`;
+  `${BRANCH_IDS.map((b) => s.research[b]).join("")}|${s.shown.join()}|${s.god}|${UNIQUE_IDS.map((k) => s.levels[k]).join("")}|${s.renown}`;
 
 const known = new Map<string, Perks>();
 

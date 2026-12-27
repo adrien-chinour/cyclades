@@ -12,7 +12,7 @@ export interface Goal {
   target: number;
   reward: Cost;
   /** Where to go: a building, or one of the other screens. */
-  where: BuildingKind | "research" | "archipelago" | "army" | "mist" | "plot";
+  where: BuildingKind | "research" | "archipelago" | "army" | "mist" | "plot" | "visitor";
 }
 
 const THE: Partial<Record<BuildingKind, string>> = {
@@ -43,6 +43,7 @@ export const NEW_GOALS = [
   { v: 4, at: 23, count: 1 },
   { v: 5, at: 13, count: 1 },
   { v: 6, at: 25, count: 1 },
+  { v: 7, at: 14, count: 1 },
 ] as const;
 
 /** One objective at a time: the first ones teach the game, the last ones give it a direction. */
@@ -95,6 +96,14 @@ export const GOALS: readonly Goal[] = [
     target: 1,
     reward: { marble: 40, wine: 200 },
     where: "temple",
+  },
+  {
+    text: "Recevoir un visiteur",
+    hint: "Une voile pourpre entrera bientôt dans la baie. Elle attendra ta réponse.",
+    now: (s) => s.visits - (s.visitor ? 1 : 0),
+    target: 1,
+    reward: { crystal: 40, wood: 600 },
+    where: "visitor",
   },
   level("temple", 3, "Le temple rend heureux sans dépenser de vin.", { wine: 300, sulphur: 30 }),
   {

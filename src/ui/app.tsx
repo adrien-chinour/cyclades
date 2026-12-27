@@ -31,6 +31,7 @@ import type { Hour } from "../render/light.ts";
 import type { Heading, RelicId } from "../data/odyssey.ts";
 import { ageAt, AGES, type GodId } from "../data/ages.ts";
 import { NewAge, Patron } from "./ages.tsx";
+import { Audience, Caller, type Talk } from "./visitor.tsx";
 import { MistPanel, odysseyText } from "./odyssey.tsx";
 import { ArmyScreen, ReportLine, Threat, Trainer } from "./army.tsx";
 import { capital, portraits, Price, Title, TokenImage } from "./parts.tsx";
@@ -69,6 +70,8 @@ export interface UiState {
   absence: Absence | null;
   /** What just happened under the eyes of the player, newest last. */
   news: { id: number; text: string }[];
+  /** The visitor being received. */
+  talk: Talk | null;
   /** The browser refused the last save. */
   unsaved: boolean;
   cloud: CloudView;
@@ -89,6 +92,10 @@ export interface UiActions {
   claim: () => void;
   honour: (god: GodId) => void;
   greetAge: () => void;
+  /** Opens the audience, answers, and closes it. */
+  receive: () => void;
+  answer: (index: number) => void;
+  dismiss: () => void;
   setOut: () => void;
   steerOdyssey: (heading: Heading | null) => void;
   exhibit: (relic: RelicId) => void;
@@ -128,6 +135,7 @@ export function App({ state, actions }: Props) {
         {(screen === "city" || screen === "archipelago") && (
           <>
             <GoalCard state={state} actions={actions} />
+            <Caller state={state} actions={actions} />
             <Threat state={state} e={e} actions={actions} />
           </>
         )}
@@ -157,6 +165,9 @@ export function App({ state, actions }: Props) {
       {state.absence && !state.cloud.conflict && <Welcome absence={state.absence} actions={actions} />}
       {!state.absence && !state.cloud.conflict && ageAt(state.game.levels.palace) > state.game.age && (
         <NewAge state={state} actions={actions} />
+      )}
+      {state.talk && !state.absence && !state.cloud.conflict && ageAt(state.game.levels.palace) <= state.game.age && (
+        <Audience talk={state.talk} state={state} e={e} actions={actions} />
       )}
       {state.cloud.conflict && <Choice state={state} remote={state.cloud.conflict.doc} actions={actions} />}
     </>
@@ -247,13 +258,13 @@ function Dock({ state, actions }: Props) {
   const [backup, setBackup] = useState(false);
   const science = stockAt(game, "science", now);
   const waiting: Record<Screen, number> = {
-    city: 0,
+    city: game.visitor && screen !== "city" ? 1 : 0,
     archipelago: Math.max(0, fleet(game) - shipsOut(game)) + (game.odyssey?.phase === "stop" ? 1 : 0),
     army: 0,
     research: BRANCH_IDS.filter((b) => affordable(game, b, science)).length,
   };
   const names: [Screen, string, string][] = [
-    ["city", "Cité", ""],
+    ["city", "Cité", "visiteur au port"],
     ["archipelago", "Archipel", "navires prêts"],
     ["army", "Armée", ""],
     ["research", "Recherche", "découvertes possibles"],
@@ -510,7 +521,9 @@ function GoalCard({ state, actions }: Props) {
               ? actions.go(where)
               : where === "plot"
                 ? actions.selectPlot()
-                : actions.select(where)
+                : where === "visitor"
+                  ? actions.receive()
+                  : actions.select(where)
         }
       >
         <small class="age-name">{AGES[ageAt(state.game.levels.palace) - 1].name}</small>

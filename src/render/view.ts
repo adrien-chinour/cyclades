@@ -10,10 +10,10 @@ import type { RelicId } from "../data/odyssey.ts";
 import { SLOTS, type BuildingKind, type Slot, type Tier } from "../data/city.ts";
 import { buildBuilding, buildScaffold, house } from "./buildings.ts";
 import { C, dispose, flicker, Model } from "./kit.ts";
-import { buildLife, MILLS, type Life } from "./life.ts";
+import { boat, buildLife, MILLS, type Life } from "./life.ts";
 import { Daylight, type Hour } from "./light.ts";
 import { buildNature } from "./nature.ts";
-import { buildFarIslands, buildSea, type Sea } from "./sea.ts";
+import { buildFarIslands, buildSea, swell, type Sea } from "./sea.ts";
 import { houseSpots, type Ground, type Spot } from "./settle.ts";
 import { Petals } from "./petals.ts";
 import { drawGod } from "./gods.ts";
@@ -33,6 +33,8 @@ const LAMPS: readonly (readonly [number, number, number])[] = [
   [11, 4, 5],
   [4, 3.5, 12],
 ];
+/** Where a visitor drops anchor, and how far out at sea the ship is first seen. */
+const ANCHORAGE = { x: -3.4, z: 18.8, out: 46 };
 /** Shadows move slowly: redrawing them one frame in three is enough. */
 const SHADOW_EVERY = 3;
 
@@ -55,6 +57,8 @@ export class CityView {
   private readonly puffs = new Puffs();
   private airs = "";
   private patron: { id: GodId; root: THREE.Group } | null = null;
+  /** The visitor’s ship, with how far it is from its anchorage (0 to 1) and where it is heading. */
+  private guest: { root: THREE.Group; hit: THREE.Mesh; away: number; leaving: boolean } | null = null;
   private relics: { key: string; root: THREE.Group } | null = null;
   private readonly canvas: HTMLCanvasElement;
   private hour: Hour = "matin";
@@ -294,6 +298,50 @@ export class CityView {
     this.rising.set(root, 0);
   }
 
+  /** A ship under purple sails comes to anchor, or leaves. */
+  setVisitor(here: boolean, first: boolean): void {
+    if (this.guest) this.guest.leaving = !here;
+    if (this.guest || !here) return;
+    const root = boat(1.45, C.saffron, true, 23, C.grape);
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(4), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.y = 2;
+    root.add(hit);
+    this.scene.add(root);
+    this.guest = { root, hit, away: first ? 0 : 1, leaving: false };
+  }
+
+  /** True when a screen point is on the visitor’s ship. */
+  pickVisitor(px: number, py: number): boolean {
+    if (!this.guest || this.guest.leaving) return false;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(pointer(px, py), this.camera);
+    return ray.intersectObject(this.guest.hit, false).length > 0;
+  }
+
+  /** Points the camera at the visitor’s ship. */
+  focusVisitor(): void {
+    this.arrival = 0;
+    this.glide = new THREE.Vector3(ANCHORAGE.x, 0, ANCHORAGE.z - 3);
+  }
+
+  private sailGuest(t: number, dt: number): void {
+    const guest = this.guest;
+    if (!guest) return;
+    guest.away = clamp(guest.away + (guest.leaving ? dt : -dt) / 6, 0, 1);
+    if (guest.leaving && guest.away === 1) {
+      this.scene.remove(guest.root);
+      dispose(guest.root);
+      this.guest = null;
+      return;
+    }
+    // Eases into the anchorage, and gathers speed on the way out.
+    const far = guest.away ** 2 * ANCHORAGE.out;
+    const x = ANCHORAGE.x - far * 0.45;
+    const z = ANCHORAGE.z + far;
+    guest.root.position.set(x, swell(x, z, t), z);
+    guest.root.rotation.set(Math.sin(t * 0.8) * 0.03, guest.leaving ? 2.7 + guest.away : 0.5 - guest.away * 0.2, 0);
+  }
+
   /** The relics on show, on pedestals along the front of the square. */
   setRelics(ids: readonly RelicId[]): void {
     const key = ids.join();
@@ -416,6 +464,7 @@ export class CityView {
     this.sea.time.value = t;
     this.life.update(t);
     this.puffs.update(t);
+    this.sailGuest(t, dt);
     if (this.arrival) {
       this.arrival = Math.max(0, this.arrival - dt / 2.6);
       const k = this.arrival ** 3;

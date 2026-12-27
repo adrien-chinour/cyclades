@@ -2,6 +2,7 @@ import { RESOURCES, type Job, type Resource } from "../data/balance.ts";
 import { economy, HOUR, idleCitizens, stockAt, type Economy } from "./economy.ts";
 import type { GameState } from "./state.ts";
 import { berth, landfall } from "./odyssey.ts";
+import { beckon, moor, nextCall } from "./visitors.ts";
 import { assault, raid } from "./war.ts";
 import { ISLAND_IDS, type IslandId } from "../data/archipelago.ts";
 import { UNIT_IDS } from "../data/war.ts";
@@ -19,7 +20,8 @@ type Event = {
     | "assault"
     | "home"
     | "landfall"
-    | "berth";
+    | "berth"
+    | "visitor";
   resource?: Resource;
   island?: IslandId;
 };
@@ -41,6 +43,7 @@ function nextEvent(s: GameState, e: Economy): Event {
     );
   if (s.odyssey && s.odyssey.phase !== "stop")
     offer({ at: s.odyssey.arrives, what: s.odyssey.phase === "out" ? "landfall" : "berth" });
+  offer({ at: nextCall(s), what: "visitor" });
   for (const resource of ["wine", "gold"] as const)
     if (e.rates[resource] < 0)
       offer({ at: s.at + (s.stocks[resource] / -e.rates[resource]) * HOUR, what: "empty", resource });
@@ -99,6 +102,7 @@ function apply(s: GameState, event: Event, e: Economy): void {
   else if (event.what === "assault") assault(s, event.at, e.paid);
   else if (event.what === "landfall") landfall(s);
   else if (event.what === "berth") berth(s);
+  else if (event.what === "visitor") moor(s, event.at);
   else if (event.what === "home") {
     const { army, loot } = s.expedition!;
     for (const unit of UNIT_IDS) s.army[unit] += army[unit];
@@ -107,6 +111,7 @@ function apply(s: GameState, event: Event, e: Economy): void {
   } else {
     const site = s.queue.shift()!;
     s.levels[site.kind] = site.level;
+    beckon(s, event.at);
     if (s.queue.length) s.siteEnds = event.at + s.queue[0].duration;
   }
   steer(s);
@@ -150,6 +155,8 @@ export function shift(state: GameState, by: number): GameState {
     },
     odyssey: odyssey && { ...odyssey, leaves: odyssey.leaves + by, arrives: odyssey.arrives + by },
     raidAt: later(state.raidAt),
+    nextVisit: later(state.nextVisit),
+    later: state.later.map((l) => ({ ...l, at: l.at + by })),
     reports: state.reports.map((r) => ({ ...r, at: r.at + by })),
   };
 }

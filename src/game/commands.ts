@@ -40,6 +40,8 @@ import { clamp } from "../core/math.ts";
 import { advance, settle, steer } from "./advance.ts";
 import { capOf, economy, idleCitizens, stockAt } from "./economy.ts";
 import { GOALS } from "./goals.ts";
+import { outcome, reply } from "./visitors.ts";
+import { visitOf } from "../data/visitors.ts";
 import { wakePirates } from "./war.ts";
 import { perksFor } from "./perks.ts";
 import { slotOf, type GameState } from "./state.ts";
@@ -458,3 +460,11 @@ export const greetAge = (state: GameState, now: number): GameState =>
   command(state, now, (s) => {
     s.age = ageAt(s.levels.palace);
   });
+
+/** Answers the visitor who waits in the bay. */
+export function answer(state: GameState, index: number, now: number): GameState {
+  const ready = advance(state, now);
+  const said = ready.visitor && visitOf(ready.visitor).answers[index];
+  if (!said || Object.keys(outcome(ready, said, now).missing).length) return ready;
+  return command(ready, now, (s) => reply(s, index, now));
+}

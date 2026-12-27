@@ -8,6 +8,7 @@ import { RELICS, STOPS } from "./data/odyssey.ts";
 import { advance } from "./game/advance.ts";
 import { UNITS } from "./data/war.ts";
 import {
+  answer,
   assign,
   attack,
   build,
@@ -27,6 +28,8 @@ import {
 } from "./game/commands.ts";
 import { GOALS } from "./game/goals.ts";
 import { stockAt } from "./game/economy.ts";
+import { visitOf } from "./data/visitors.ts";
+import { outcome } from "./game/visitors.ts";
 import { newGame, slotOf, type GameState } from "./game/state.ts";
 import type { Place, Route } from "./render/archipelago.ts";
 import type { Hour } from "./render/light.ts";
@@ -118,6 +121,7 @@ function start(): UiState {
     light: readLight(),
     absence: savedAt === null ? null : absence(saved, savedAt, game, now),
     news: [],
+    talk: null,
     unsaved: false,
     cloud: { status: "none" },
   };
@@ -151,6 +155,8 @@ const cloud = new CloudSync(
   { lost: known === 0 },
 );
 state.cloud = cloud.view;
+/** When the interface was last drawn. */
+let drawn = 0;
 let hovered: Slot | null = null;
 let hoveredPlace: Place | null = null;
 
@@ -167,6 +173,7 @@ function refresh(): void {
   view.setRaid(game.raidAt);
   view.setRelics(game.shown);
   view.setPatron(game.god);
+  view.setVisitor(game.visitor !== null, !drawn);
   view.setColonies(ISLAND_IDS.filter((id) => game.colonies[id].level > 0));
   names.refresh(game, hoveredPlace ?? state.island);
   view.highlightIsland(hoveredPlace ?? state.island);
@@ -216,6 +223,10 @@ function tick(): boolean {
         play("done");
         tell(`${count} ${(count > 1 ? UNITS[unit].plural : UNITS[unit].name).toLowerCase()} de plus`);
       }
+    if (state.game.visitor && !before.visitor) {
+      play("done");
+      tell("Une voile pourpre entre dans la baie");
+    }
     const [trip, then] = [before.odyssey, state.game.odyssey];
     if (trip?.phase === "out" && then?.phase === "stop") {
       play(then.last!.storm ? "cancel" : "done");
@@ -317,6 +328,34 @@ const actions: UiActions = {
     view.celebrate("palace");
     play("done");
   },
+  receive() {
+    go("city");
+    const id = state.game.visitor;
+    if (!id) return;
+    state.selected = null;
+    state.talk = { id, said: null };
+    view.focusVisitor();
+    play("tap");
+    refresh();
+  },
+  answer(index) {
+    tick();
+    const id = state.game.visitor;
+    if (!id) return actions.dismiss();
+    const said = visitOf(id).answers[index];
+    const result = outcome(state.game, said, state.now);
+    act((game, now) => answer(game, index, now));
+    if (state.game.visitor) return;
+    state.talk = { id, said: { answer: said, result } };
+    play("done");
+    refresh();
+    const card = document.querySelector(".audience")?.getBoundingClientRect();
+    if (card) fly(portraits, result.get, { x: card.left + card.width / 2, y: card.top + 60 }, true);
+  },
+  dismiss() {
+    state.talk = null;
+    refresh();
+  },
   setOut() {
     act(setOut);
     if (!state.game.odyssey) return;
@@ -371,7 +410,7 @@ const actions: UiActions = {
     refresh();
   },
   restart() {
-    state.selected = state.island = null;
+    state.selected = state.island = state.talk = null;
     go("city");
     cloud.forget();
     act((_, now) => newGame(now));
@@ -419,6 +458,7 @@ canvas.addEventListener("pointerdown", (e) => {
 canvas.addEventListener("pointerup", (e) => {
   if (!press || e.button !== 0 || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) return;
   if (state.screen === "archipelago") chooseIsland(view.pickIsland(e.clientX, e.clientY));
+  else if (view.pickVisitor(e.clientX, e.clientY)) actions.receive();
   else choose(view.pick(e.clientX, e.clientY));
 });
 canvas.addEventListener("pointermove", (e) => {
@@ -445,6 +485,7 @@ window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (state.absence) actions.closeAbsence();
   else if (ageAt(state.game.levels.palace) > state.game.age) actions.greetAge();
+  else if (state.talk) actions.dismiss();
   else if (state.screen === "archipelago" && state.island) chooseIsland(null);
   else if (state.screen !== "city") go("city");
   else choose(null);
@@ -490,7 +531,6 @@ const routes = ({ voyages, expedition, odyssey }: GameState): Route[] => [
 
 let last = 0;
 let clock = 20;
-let drawn = 0;
 let saved = 0;
 function loop(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
