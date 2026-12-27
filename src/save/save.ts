@@ -1,14 +1,36 @@
-import { newGame, type GameState } from "../game/state.ts";
+import { costOf, type Cost } from "../data/balance.ts";
+import { newGame, type GameState, type Site } from "../game/state.ts";
 import { shift } from "../game/advance.ts";
 
 export const SAVE_KEY = "cyclades.save";
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type Doc = { v: number; savedAt: number; state: unknown };
 
+/** Version 1 had neither discount nor goods from other islands. */
+const V1_COST = ({ kind, level }: Site): Cost => {
+  const { wood, wine, gold } = costOf(kind, level);
+  return Object.fromEntries(Object.entries({ wood, wine, gold }).filter(([, price]) => price !== undefined));
+};
+
 /** `MIGRATIONS[n]` turns the state of version n into version n + 1. */
-const MIGRATIONS: Record<number, (state: unknown) => unknown> = {};
+const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
+  // Research, voyages, objectives, three more goods; a site remembers what was paid.
+  1: (old) => {
+    const s = old as GameState;
+    const { stocks, research, voyages, trips, goals } = newGame(0);
+    return {
+      ...s,
+      stocks: { ...stocks, ...s.stocks },
+      queue: s.queue.map((site) => ({ ...site, paid: V1_COST(site) })),
+      research,
+      voyages,
+      trips,
+      goals,
+    };
+  },
+};
 
 export interface Loaded {
   state: GameState;

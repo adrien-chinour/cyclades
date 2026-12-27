@@ -1,8 +1,27 @@
+import { ISLAND_IDS, ISLANDS } from "../data/archipelago.ts";
 import type { Resource } from "../data/balance.ts";
 import type { Offer } from "../game/commands.ts";
 import { HOUR } from "../game/economy.ts";
 
-export const RESOURCE_NAMES: Record<Resource, string> = { wood: "bois", wine: "vin", gold: "or", science: "science" };
+export const RESOURCE_NAMES: Record<Resource, string> = {
+  wood: "bois",
+  wine: "vin",
+  gold: "or",
+  science: "science",
+  marble: "marbre",
+  crystal: "cristal",
+  sulphur: "soufre",
+};
+const SOME: Record<Resource, string> = {
+  wood: "du bois",
+  wine: "du vin",
+  gold: "de l’or",
+  science: "de la science",
+  marble: "du marbre",
+  crystal: "du cristal",
+  sulphur: "du soufre",
+};
+const list = new Intl.ListFormat("fr");
 
 const whole = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const short = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
@@ -36,11 +55,11 @@ export function refusalText(offer: Offer, rates: Record<Resource, number>): stri
     case null:
       return null;
     case "later":
-      return "Ce bâtiment arrivera avec l’archipel et ses navires.";
+      return "Ce bâtiment arrivera avec les combats.";
     case "max":
       return "Niveau maximal atteint.";
     case "queue":
-      return "La file est pleine : trois chantiers au plus.";
+      return "La file de chantiers est pleine.";
     case "palace":
       return `Améliore d’abord le palais au niveau ${offer.level}.`;
     case "warehouse":
@@ -51,10 +70,13 @@ export function refusalText(offer: Offer, rates: Record<Resource, number>): stri
         wait = Math.max(wait, rates[r] > 0 ? (lack / rates[r]) * HOUR : Infinity);
       if (Number.isFinite(wait)) return `Assez de ressources dans ${span(wait)}.`;
       const dry = (Object.keys(offer.missing) as Resource[]).filter((r) => rates[r] <= 0);
-      return `Il manque du ${dry.map((r) => RESOURCE_NAMES[r]).join(" et du ")} : ta cité n’en gagne pas.`.replace(
-        "du or",
-        "de l’or",
+      const some = list.format(dry.map((r) => SOME[r]));
+      const seller = ISLAND_IDS.find(
+        (id) => dry.includes(ISLANDS[id].sells) && !["wood", "gold"].includes(ISLANDS[id].sells),
       );
+      return seller
+        ? `Il manque ${some} : envoie un navire à ${ISLANDS[seller].name}.`
+        : `Il manque ${some} : ta cité n’en gagne pas.`;
     }
   }
 }

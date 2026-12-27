@@ -1,11 +1,12 @@
 import { useEffect, useState } from "preact/hooks";
+import { ISLANDS, type IslandId } from "../data/archipelago.ts";
 import {
   capacity,
   GOLD_PER_CITIZEN,
   HAPPINESS,
   JOBS,
   marketBonus,
-  maxPopulation,
+  RESOURCES,
   tavernDemand,
   tierOf,
   yieldBonus,
@@ -13,10 +14,11 @@ import {
   type Resource,
 } from "../data/balance.ts";
 import { BUILDINGS, type BuildingKind, type Slot } from "../data/city.ts";
+import { BRANCH_IDS, BRANCHES, perksOf, TECH_COST, type Branch } from "../data/research.ts";
 import { clamp } from "../core/math.ts";
-import { RESOURCES } from "../game/advance.ts";
-import { maxWorkers, offer } from "../game/commands.ts";
-import { capOf, economy, HOUR, stockAt, type Economy } from "../game/economy.ts";
+import { deal, fleet, holdOf, maxWorkers, offer } from "../game/commands.ts";
+import { capOf, economy, HOUR, roomFor, stockAt, type Economy } from "../game/economy.ts";
+import { GOALS } from "../game/goals.ts";
 import type { GameState } from "../game/state.ts";
 import type { Hour } from "../render/light.ts";
 import type { Portraits, Token } from "../render/portraits.ts";
@@ -24,6 +26,7 @@ import { amount, rate, refusalText, RESOURCE_NAMES, span } from "./format.ts";
 import { play, setSound, soundOn } from "./sound.ts";
 
 export type Light = Hour | "auto";
+export type Screen = "city" | "archipelago" | "research";
 
 /** What happened while the game was closed. */
 export interface Absence {
@@ -31,16 +34,20 @@ export interface Absence {
   gains: [Resource, number][];
   citizens: number;
   built: [BuildingKind, number][];
+  /** Ships that came back. */
+  landed: number;
 }
 
 export interface UiState {
   game: GameState;
   now: number;
+  screen: Screen;
   selected: Slot | null;
+  island: IslandId | null;
   light: Light;
   absence: Absence | null;
-  /** Sites finished under the eyes of the player, newest last. */
-  news: { id: number; kind: BuildingKind; level: number }[];
+  /** What just happened under the eyes of the player, newest last. */
+  news: { id: number; text: string }[];
   /** The browser refused the last save. */
   unsaved: boolean;
 }
@@ -49,8 +56,13 @@ export interface UiActions {
   build: (kind: BuildingKind) => void;
   cancel: (index: number) => void;
   assign: (job: Job, count: number) => void;
+  learn: (branch: Branch) => void;
+  sail: (island: IslandId, gives: Resource, amount: number) => void;
+  claim: () => void;
+  go: (screen: Screen) => void;
   setLight: (light: Light) => void;
   select: (kind: BuildingKind | null) => void;
+  chooseIsland: (island: IslandId | null) => void;
   closeAbsence: () => void;
   restart: () => void;
 }
@@ -75,18 +87,23 @@ const LIGHTS: readonly [Light, string][] = [
 ];
 
 const capital = (text: string): string => text[0].toUpperCase() + text.slice(1);
+const entries = (cost: Partial<Record<Resource, number>>) => Object.entries(cost) as [Resource, number][];
 
 export function App({ state, actions }: Props) {
   const e = economy(state.game);
+  const { screen, selected, island } = state;
   return (
     <>
-      <Frieze state={state} e={e} actions={actions} />
-      <Queue state={state} actions={actions} />
+      <Bar state={state} e={e} />
+      <div class="side">
+        {screen !== "research" && <GoalCard state={state} actions={actions} />}
+        {screen === "city" && <Queue state={state} actions={actions} />}
+        {screen === "archipelago" && <Fleet state={state} actions={actions} />}
+      </div>
+      <Dock state={state} actions={actions} />
       <div class="news" role="status">
-        {state.news.map(({ id, kind, level }) => (
-          <p key={id} class="sign">
-            {BUILDINGS[kind].name}, niveau {level}
-          </p>
+        {state.news.map(({ id, text }) => (
+          <p key={id}>{text}</p>
         ))}
       </div>
       {state.unsaved && (
@@ -94,7 +111,13 @@ export function App({ state, actions }: Props) {
           Le navigateur refuse d’enregistrer : ta partie sera perdue à la fermeture.
         </p>
       )}
-      {state.selected && <Panel key={state.selected.id} slot={state.selected} state={state} e={e} actions={actions} />}
+      {screen === "city" && selected && (
+        <Panel key={selected.id} slot={selected} state={state} e={e} actions={actions} />
+      )}
+      {screen === "archipelago" && island && (
+        <IslandPanel key={island} id={island} state={state} e={e} actions={actions} />
+      )}
+      {screen === "research" && <Research state={state} e={e} actions={actions} />}
       {state.absence && <Welcome absence={state.absence} actions={actions} />}
     </>
   );
@@ -104,34 +127,36 @@ function TokenImage({ name }: { name: Token }) {
   return <img class="token" src={portraits.token(name)} alt="" draggable={false} />;
 }
 
-/** Marble frieze along the top: the stocks in their carved niches. */
-function Frieze({ state, e, actions }: Props & { e: Economy }) {
+/** Goods from other islands only show once they matter. */
+const known = (game: GameState, r: Resource): boolean =>
+  !["marble", "crystal", "sulphur"].includes(r) || game.levels.harbor > 0 || game.stocks[r] > 0;
+
+function Bar({ state, e }: { state: UiState; e: Economy }) {
   const { game, now } = state;
-  const [menu, setMenu] = useState(false);
   const mood = clamp(Math.round(e.happiness), 0, 100);
-  const trend = e.migration > 0 ? "grandit" : e.migration < 0 ? "des départs" : "stable";
+  const trend = e.migration > 0 ? "grandit" : e.migration < 0 ? "départs" : "stable";
   return (
-    <header class="frieze">
-      <h1>Cyclades</h1>
+    <header class="bar">
       <ul class="stocks">
-        {RESOURCES.map((r) => {
+        {RESOURCES.filter((r) => known(game, r)).map((r) => {
           const stock = stockAt(game, r, now, e);
           const cap = capOf(game, r);
           const full = stock >= cap;
+          const limited = Number.isFinite(cap);
           return (
             <li
               key={r}
               data-stock={r}
-              class={full ? "full" : ""}
-              title={Number.isFinite(cap) ? `Réserve : ${amount(cap)}` : undefined}
+              class={full ? "full" : e.rates[r] < 0 ? "bad" : ""}
+              title={`${capital(RESOURCE_NAMES[r])}${limited ? `, réserve de ${amount(cap)}` : ""}`}
             >
               <TokenImage name={r} />
               <span>
                 <span class="sr">{capital(RESOURCE_NAMES[r])} : </span>
                 <b>{amount(stock)}</b>
-                <small>{full ? "réserve pleine" : rate(e.rates[r])}</small>
+                <small>{full ? "plein" : e.rates[r] ? rate(e.rates[r]) : limited ? `/ ${amount(cap)}` : "0/h"}</small>
               </span>
-              {Number.isFinite(cap) && <i style={{ transform: `scaleX(${stock / cap})` }} />}
+              {limited && <i style={{ transform: `scaleX(${Math.min(1, stock / cap)})` }} />}
             </li>
           );
         })}
@@ -140,12 +165,12 @@ function Frieze({ state, e, actions }: Props & { e: Economy }) {
           <span>
             <span class="sr">Habitants : </span>
             <b>
-              {game.population}/{maxPopulation(game.levels.palace)}
+              {game.population}/{roomFor(game)}
             </b>
             <small>{e.idle} libres</small>
           </span>
         </li>
-        <li class={e.migration < 0 ? "bad" : ""} title="Bonheur : la cité grandit à partir de 50">
+        <li class={e.migration < 0 ? "bad" : ""} title="Bonheur : la cité grandit au-dessus de 50">
           <TokenImage name="joy" />
           <span>
             <span class="sr">Bonheur : </span>
@@ -154,13 +179,73 @@ function Frieze({ state, e, actions }: Props & { e: Economy }) {
           </span>
         </li>
       </ul>
-      <button type="button" class="knob" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 7.5h14M5 12h14M5 16.5h14" />
-        </svg>
+    </header>
+  );
+}
+
+const ICONS = {
+  city: "M3 9.5 12 4l9 5.5M4 20h16M6 12v5.5M10 12v5.5M14 12v5.5M18 12v5.5M4 9.5h16",
+  archipelago:
+    "M12 3v12M12 4c4 1.5 6 5 6 9h-6M12 6c-2.5 1.5-4 4-4.5 7H12M3.5 16.5h17c-1 2.5-3 4-5 4h-7c-2 0-4-1.5-5-4Z",
+  research:
+    "M7 4h11v13M7 4a2 2 0 0 0-2 2v2h4M7 4a2 2 0 0 1 2 2v11.5a2.5 2.5 0 0 0 2.5 2.5H18a2.5 2.5 0 0 0 2.5-2.5V17h-9M12 8.5h3.5M12 12h3.5",
+  menu: "M5 7h14M5 12h14M5 17h14",
+} as const;
+
+function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+const affordable = (game: GameState, branch: Branch, science: number): boolean =>
+  game.research[branch] < BRANCHES[branch].techs.length && science >= TECH_COST[game.research[branch]];
+
+/** Way around the game: the three screens and the menu. */
+function Dock({ state, actions }: Props) {
+  const { game, now, screen } = state;
+  const [menu, setMenu] = useState(false);
+  const science = stockAt(game, "science", now);
+  const waiting: Record<Screen, number> = {
+    city: 0,
+    archipelago: fleet(game) - game.voyages.length,
+    research: BRANCH_IDS.filter((b) => affordable(game, b, science)).length,
+  };
+  const names: [Screen, string, string][] = [
+    ["city", "Cité", ""],
+    ["archipelago", "Archipel", "navires à quai"],
+    ["research", "Recherche", "découvertes possibles"],
+  ];
+  return (
+    <nav class="dock" aria-label="Écrans">
+      {names.map(([id, name, what]) => (
+        <button
+          key={id}
+          type="button"
+          aria-current={screen === id ? "page" : undefined}
+          onClick={() => {
+            setMenu(false);
+            actions.go(id);
+          }}
+        >
+          <Icon name={id} />
+          {name}
+          {waiting[id] > 0 && (
+            <em title={`${waiting[id]} ${what}`}>
+              {waiting[id]}
+              <span class="sr"> {what}</span>
+            </em>
+          )}
+        </button>
+      ))}
+      <button type="button" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+        <Icon name="menu" />
+        <span>Menu</span>
       </button>
       {menu && <Menu state={state} actions={actions} />}
-    </header>
+    </nav>
   );
 }
 
@@ -168,15 +253,10 @@ function Menu({ state, actions }: Props) {
   const [sure, setSure] = useState(false);
   const [sound, setLocal] = useState(soundOn());
   return (
-    <div class="menu slab">
+    <div class="menu box">
       <label>
         Lumière
-        <select
-          value={state.light}
-          onChange={(ev) => {
-            actions.setLight(ev.currentTarget.value as Light);
-          }}
-        >
+        <select value={state.light} onChange={(ev) => actions.setLight(ev.currentTarget.value as Light)}>
           {LIGHTS.map(([value, text]) => (
             <option key={value} value={value}>
               {text}
@@ -199,15 +279,15 @@ function Menu({ state, actions }: Props) {
       {sure ? (
         <>
           <p>Ta cité actuelle sera effacée pour toujours.</p>
-          <button type="button" class="board red" onClick={actions.restart}>
+          <button type="button" class="act" onClick={actions.restart}>
             Effacer et recommencer
           </button>
-          <button type="button" class="board bare" onClick={() => setSure(false)}>
+          <button type="button" class="plain" onClick={() => setSure(false)}>
             Garder ma cité
           </button>
         </>
       ) : (
-        <button type="button" class="board bare" onClick={() => setSure(true)}>
+        <button type="button" class="plain" onClick={() => setSure(true)}>
           Nouvelle partie
         </button>
       )}
@@ -215,7 +295,63 @@ function Menu({ state, actions }: Props) {
   );
 }
 
-/** Building sites as bronze medallions; the rim fills up as the work goes. */
+/** The current objective, its progress and its reward. */
+function GoalCard({ state, actions }: Props) {
+  const goal = GOALS[state.game.goals];
+  if (!goal) return null;
+  const now = Math.min(goal.target, goal.now(state.game));
+  const done = now >= goal.target;
+  const { where } = goal;
+  return (
+    <section class={`goal box ${done ? "done" : ""}`} aria-label="Objectif">
+      <button
+        type="button"
+        class="aim"
+        onClick={() => (where === "research" || where === "archipelago" ? actions.go(where) : actions.select(where))}
+      >
+        <b>{goal.text}</b>
+        <span class="hint">{done ? "Objectif atteint !" : goal.hint}</span>
+      </button>
+      {!done && goal.target > 1 && (
+        <div class="gauge" role="img" aria-label={`${now} sur ${goal.target}`}>
+          <i style={{ transform: `scaleX(${now / goal.target})` }} />
+          <span>
+            {now}/{goal.target}
+          </span>
+        </div>
+      )}
+      <div class="reward">
+        <Price cost={goal.reward} />
+        {done && (
+          <button type="button" class="act" onClick={actions.claim}>
+            Récupérer
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Price({
+  cost,
+  missing = {},
+}: {
+  cost: Partial<Record<Resource, number>>;
+  missing?: Partial<Record<Resource, number>>;
+}) {
+  return (
+    <ul class="price">
+      {entries(cost).map(([r, n]) => (
+        <li key={r} class={missing[r] ? "lack" : ""} title={capital(RESOURCE_NAMES[r])}>
+          <TokenImage name={r} />
+          <span class="sr">{RESOURCE_NAMES[r]} </span>
+          {amount(n)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Queue({ state, actions }: Props) {
   const { game, now } = state;
   if (!game.queue.length) return null;
@@ -224,22 +360,15 @@ function Queue({ state, actions }: Props) {
       {game.queue.map((site, i) => {
         const left = i ? site.duration : game.siteEnds - now;
         const name = `${BUILDINGS[site.kind].name} ${site.level}`;
-        const done = i ? 0 : clamp(1 - left / site.duration, 0, 1);
         return (
-          <li key={`${site.kind}${site.level}`} class={i ? "waiting" : ""}>
-            <button
-              type="button"
-              class="medal"
-              style={{ "--done": `${done * 360}deg` }}
-              aria-label={`Voir ${name}`}
-              onClick={() => actions.select(site.kind)}
-            >
+          <li key={`${site.kind}${site.level}`} class="box">
+            <button type="button" class="row" onClick={() => actions.select(site.kind)}>
               <img src={portraits.building(site.kind, tierOf(site.level))} alt="" draggable={false} />
+              <span>
+                <b>{name}</b>
+                <small>{i ? `ensuite, ${span(left)}` : span(left)}</small>
+              </span>
             </button>
-            <span class="sign">
-              <b>{name}</b>
-              <span class="time">{i ? `ensuite, ${span(left)}` : span(left)}</span>
-            </span>
             <button
               type="button"
               class="cross"
@@ -249,6 +378,7 @@ function Queue({ state, actions }: Props) {
             >
               ×
             </button>
+            {i === 0 && <i style={{ transform: `scaleX(${clamp(1 - left / site.duration, 0, 1)})` }} />}
           </li>
         );
       })}
@@ -256,22 +386,66 @@ function Queue({ state, actions }: Props) {
   );
 }
 
+function Fleet({ state, actions }: Props) {
+  const { game, now } = state;
+  const ships = fleet(game);
+  if (!ships)
+    return (
+      <section class="fleet box">
+        <p>Construis le port pour envoyer tes navires vers les autres îles.</p>
+        <button type="button" class="plain" onClick={() => actions.select("harbor")}>
+          Voir le port
+        </button>
+      </section>
+    );
+  return (
+    <section class="fleet box" aria-label="Navires">
+      <h3>
+        Navires{" "}
+        <small>
+          {ships - game.voyages.length} à quai sur {ships}
+        </small>
+      </h3>
+      <ol>
+        {game.voyages
+          .toSorted((a, b) => a.returns - b.returns)
+          .map((v) => (
+            <li key={`${v.leaves}${v.returns}${v.island}`}>
+              <button type="button" class="row" onClick={() => actions.chooseIsland(v.island)}>
+                <TokenImage name={v.resource} />
+                <span>
+                  <b>{ISLANDS[v.island].name}</b>
+                  <small>
+                    +{amount(v.amount)} {RESOURCE_NAMES[v.resource]} dans {span(v.returns - now)}
+                  </small>
+                </span>
+              </button>
+              <i style={{ transform: `scaleX(${clamp((now - v.leaves) / (v.returns - v.leaves), 0, 1)})` }} />
+            </li>
+          ))}
+      </ol>
+    </section>
+  );
+}
+
 /** What a level brings: one line per effect. */
-function effects(kind: BuildingKind, level: number): [string, string][] {
+function effects(game: GameState, kind: BuildingKind, level: number): [string, string][] {
+  const perks = perksOf(game.research);
+  const then: GameState = { ...game, levels: { ...game.levels, [kind]: level } };
   const job = (Object.keys(JOBS) as Job[]).find((j) => JOBS[j].building === kind);
   if (job)
     return [
       ["Postes", String(JOBS[job].posts(level))],
-      ["Par travailleur", `${amount(level ? JOBS[job].perWorker * yieldBonus(level) : 0)}/h`],
+      ["Par travailleur", `${amount(level ? JOBS[job].perWorker * yieldBonus(level) * perks[job] : 0)}/h`],
     ];
   switch (kind) {
     case "palace":
       return [
-        ["Habitants au plus", String(maxPopulation(level))],
+        ["Habitants au plus", String(roomFor(game, level))],
         ["Niveau permis ailleurs", String(level)],
       ];
     case "warehouse":
-      return [["Réserve de bois et de vin", amount(capacity(level))]];
+      return [["Réserve de chaque bien", amount(capacity(level))]];
     case "tavern":
       return [
         ["Bonheur", `+${HAPPINESS.perTavern * level}`],
@@ -280,7 +454,12 @@ function effects(kind: BuildingKind, level: number): [string, string][] {
     case "temple":
       return [["Bonheur", `+${HAPPINESS.perTemple * level}`]];
     case "market":
-      return [["Or par habitant libre", `${amount(GOLD_PER_CITIZEN * marketBonus(level))}/h`]];
+      return [["Or par habitant libre", `${amount(GOLD_PER_CITIZEN * marketBonus(level) * perks.gold)}/h`]];
+    case "harbor":
+      return [
+        ["Navires", String(fleet(then))],
+        ["Cale de chacun", amount(holdOf(then))],
+      ];
     default:
       return [];
   }
@@ -295,8 +474,8 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
   const close = () => actions.select(null);
   if (!kind)
     return (
-      <section class="panel slab" aria-label="Emplacement libre">
-        <Lintel title="Emplacement libre" close={close} />
+      <section class="panel box" aria-label="Emplacement libre">
+        <Title text="Emplacement libre" close={close} />
         <div class="body">
           <p>Un terrain gardé pour les bâtiments à venir.</p>
         </div>
@@ -305,14 +484,15 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
   const level = game.levels[kind];
   const next = offer(game, kind, now);
   const job = (Object.keys(JOBS) as Job[]).find((j) => JOBS[j].building === kind);
-  const before = effects(kind, next.level - 1);
-  const after = effects(kind, next.level);
+  const before = effects(game, kind, next.level - 1);
+  const after = effects(game, kind, next.level);
   const reason = refusalText(next, e.rates);
   const open = next.refusal !== "later" && next.refusal !== "max";
   const look = next.refusal === "later" ? null : nextLook(level);
+  const abroad = next.refusal === "cost" && (["marble", "crystal", "sulphur"] as const).some((r) => next.missing[r]);
   return (
-    <section class="panel slab" aria-label={BUILDINGS[kind].name}>
-      <Lintel title={BUILDINGS[kind].name} level={level} close={close} />
+    <section class="panel box" aria-label={BUILDINGS[kind].name}>
+      <Title text={BUILDINGS[kind].name} level={level} close={close} />
       <figure class={level ? "" : "plan"}>
         <img src={portraits.building(kind, tierOf(Math.max(1, level)))} alt="" draggable={false} />
         {level > 0 && look && (
@@ -331,7 +511,16 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
             pressoir.
           </p>
         )}
-        {kind === "academy" && <p class="note">Les recherches arriveront plus tard ; la science s’accumule déjà.</p>}
+        {kind === "academy" && level > 0 && (
+          <button type="button" class="plain wide" onClick={() => actions.go("research")}>
+            Ouvrir la recherche
+          </button>
+        )}
+        {kind === "harbor" && level > 0 && (
+          <button type="button" class="plain wide" onClick={() => actions.go("archipelago")}>
+            Ouvrir l’archipel
+          </button>
+        )}
         {open && (
           <>
             <h3>{next.level === 1 ? "À la construction" : `Au niveau ${next.level}`}</h3>
@@ -346,25 +535,19 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
                 </div>
               ))}
             </dl>
-            <ul class="cost">
-              {(Object.entries(next.cost) as [Resource, number][]).map(([r, price]) => (
-                <li key={r} class={next.missing[r] ? "lack" : ""}>
-                  <TokenImage name={r} />
-                  <span class="sr">{RESOURCE_NAMES[r]} </span>
-                  {amount(price)}
-                </li>
-              ))}
-              <li class="clock">{span(next.time * 1000)}</li>
-            </ul>
+            <div class="cost">
+              <Price cost={next.cost} missing={next.missing} />
+              <span class="time">{span(next.time * 1000)}</span>
+            </div>
             {reason && <p class="reason">{reason}</p>}
-            <button
-              type="button"
-              class="main board red"
-              disabled={next.refusal !== null}
-              onClick={() => actions.build(kind)}
-            >
+            <button type="button" class="act main" disabled={next.refusal !== null} onClick={() => actions.build(kind)}>
               {game.queue.length && !next.refusal ? "Ajouter à la file" : next.level === 1 ? "Construire" : "Améliorer"}
             </button>
+            {abroad && game.levels.harbor > 0 && (
+              <button type="button" class="plain wide" onClick={() => actions.go("archipelago")}>
+                Ouvrir l’archipel
+              </button>
+            )}
           </>
         )}
         {reason && !open && <p class="note">{reason}</p>}
@@ -373,23 +556,166 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
   );
 }
 
-/** Painted board nailed over a slab: its title. */
-function Lintel({ title, level, close }: { title: string; level?: number; close?: () => void }) {
+function Title({ text, level, close }: { text: string; level?: number; close?: () => void }) {
   return (
-    <div class="lintel">
-      <h2>{title}</h2>
-      {level ? (
-        <span class="coin">
-          <span class="sr">niveau </span>
-          {level}
-        </span>
-      ) : null}
+    <div class="title">
+      <h2>{text}</h2>
+      {level ? <span class="level">niveau {level}</span> : null}
       {close && (
         <button type="button" class="cross" aria-label="Fermer" onClick={close}>
           ×
         </button>
       )}
     </div>
+  );
+}
+
+/** An island and what can be exchanged there. */
+function IslandPanel({ id, state, e, actions }: Props & { id: IslandId; e: Economy }) {
+  const { game, now } = state;
+  const island = ISLANDS[id];
+  const [gives, setGives] = useState<Resource>(island.takes[0]);
+  // A share rather than an amount: the stocks move while the player thinks.
+  const [share, setShare] = useState(1);
+  const { price, most, time, refusal } = deal(game, id, gives, now);
+  const load = Math.floor(most * share);
+  const bought = Math.floor(load * price);
+  return (
+    <section class="panel box" aria-label={island.name}>
+      <Title text={island.name} close={() => actions.chooseIsland(null)} />
+      <div class="body">
+        <p>{island.about}</p>
+        {refusal === "harbor" ? (
+          <>
+            <p class="note">
+              {game.levels.harbor
+                ? `Trop loin pour ton port : il doit atteindre le niveau ${island.harbor}.`
+                : `Il te faut un port de niveau ${island.harbor}.`}
+            </p>
+            <button type="button" class="plain wide" onClick={() => actions.select("harbor")}>
+              Voir le port
+            </button>
+          </>
+        ) : (
+          <>
+            <h3>Tu donnes</h3>
+            <div class="choice">
+              {island.takes.map((r) => (
+                <button key={r} type="button" class="plain" aria-pressed={r === gives} onClick={() => setGives(r)}>
+                  <TokenImage name={r} />
+                  <span>
+                    {capital(RESOURCE_NAMES[r])}
+                    <small>{amount(stockAt(game, r, now, e))}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={share * 100}
+              aria-label="Part de la cale à remplir"
+              aria-valuetext={`${load} ${RESOURCE_NAMES[gives]}`}
+              style={{ "--fill": `${share * 100}%` }}
+              onInput={(ev) => setShare(Number(ev.currentTarget.value) / 100)}
+            />
+            <div class="swap">
+              <span>
+                <TokenImage name={gives} />−{amount(load)}
+              </span>
+              <span aria-hidden="true">→</span>
+              <span>
+                <TokenImage name={island.sells} />+{amount(bought)}
+              </span>
+            </div>
+            <dl>
+              <div>
+                <dt>Aller et retour</dt>
+                <dd>{span(time)}</dd>
+              </div>
+              <div>
+                <dt>Voyages terminés</dt>
+                <dd>{game.trips[id]}</dd>
+              </div>
+            </dl>
+            {refusal === "ships" && <p class="reason">Tous tes navires sont en mer.</p>}
+            {!refusal && bought < 1 && <p class="reason">Pas assez de {RESOURCE_NAMES[gives]} pour ce voyage.</p>}
+            <button
+              type="button"
+              class="act main"
+              disabled={refusal !== null || bought < 1}
+              onClick={() => actions.sail(id, gives, load)}
+            >
+              Envoyer un navire
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Research({ state, e, actions }: Props & { e: Economy }) {
+  const { game, now } = state;
+  const science = stockAt(game, "science", now, e);
+  return (
+    <section class="research box" aria-label="Recherche">
+      <Title text="Recherche" close={() => actions.go("city")} />
+      <div class="body">
+        {game.levels.academy === 0 ? (
+          <p class="lead">
+            Construis l’académie et affecte des savants : la science paie les découvertes.
+            <button type="button" class="plain" onClick={() => actions.select("academy")}>
+              Voir l’académie
+            </button>
+          </p>
+        ) : (
+          <p class="lead">
+            <span>
+              <b>{amount(science)}</b> science, {rate(e.rates.science)}
+            </span>
+            <button type="button" class="plain" onClick={() => actions.select("academy")}>
+              Affecter des savants
+            </button>
+          </p>
+        )}
+        <div class="branches">
+          {BRANCH_IDS.map((id) => (
+            <section key={id}>
+              <h3>{BRANCHES[id].name}</h3>
+              <ol>
+                {BRANCHES[id].techs.map((tech, i) => {
+                  const step = game.research[id];
+                  const current = i === step;
+                  const wait = e.rates.science > 0 ? ((TECH_COST[i] - science) / e.rates.science) * HOUR : 0;
+                  return (
+                    <li key={tech.name} class={i < step ? "got" : current ? "current" : ""}>
+                      <b>{tech.name}</b>
+                      <span>{tech.effect}</span>
+                      {i < step && <small>Acquis</small>}
+                      {i > step && <small>{amount(TECH_COST[i])} science</small>}
+                      {current && (
+                        <button
+                          type="button"
+                          class="act"
+                          disabled={!affordable(game, id, science)}
+                          onClick={() => actions.learn(id)}
+                        >
+                          <TokenImage name="science" />
+                          {amount(TECH_COST[i])}
+                          {wait > 0 && <small>dans {span(wait)}</small>}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -416,7 +742,7 @@ function Workers({ job, game, e, actions }: { job: Job; game: GameState; e: Econ
       <div>
         <button
           type="button"
-          class="stone"
+          class="plain"
           aria-label="Un de moins"
           disabled={count <= 0}
           onClick={() => set(count - 1)}
@@ -439,14 +765,14 @@ function Workers({ job, game, e, actions }: { job: Job; game: GameState; e: Econ
         />
         <button
           type="button"
-          class="stone"
+          class="plain"
           aria-label="Un de plus"
           disabled={count >= most}
           onClick={() => set(count + 1)}
         >
           +
         </button>
-        <button type="button" class="stone" disabled={count >= most} onClick={() => set(most)}>
+        <button type="button" class="plain" disabled={count >= most} onClick={() => set(most)}>
           Max
         </button>
       </div>
@@ -462,10 +788,14 @@ function Welcome({ absence, actions }: { absence: Absence; actions: UiActions })
   useEffect(() => document.querySelector<HTMLElement>(".welcome .main")?.focus(), []);
   return (
     <div class="veil">
-      <section class="welcome slab" role="dialog" aria-modal="true" aria-label="Pendant ton absence">
-        <Lintel title="Pendant ton absence" />
+      <section class="welcome box" role="dialog" aria-modal="true" aria-label="Pendant ton absence">
+        <Title text="Pendant ton absence" />
         <div class="body">
-          <p>La cité a continué sans toi pendant {span(Math.floor(absence.lasted / 60_000) * 60_000)}.</p>
+          <p>
+            La cité a continué sans toi pendant {span(Math.floor(absence.lasted / 60_000) * 60_000)}.
+            {absence.landed > 0 &&
+              ` ${absence.landed > 1 ? `${absence.landed} navires sont rentrés` : "Un navire est rentré"} au port.`}
+          </p>
           {absence.built.length > 0 && (
             <ul class="built">
               {absence.built.map(([kind, level]) => (
@@ -492,7 +822,7 @@ function Welcome({ absence, actions }: { absence: Absence; actions: UiActions })
               </li>
             )}
           </ul>
-          <button type="button" class="main board red" onClick={actions.closeAbsence}>
+          <button type="button" class="act main" onClick={actions.closeAbsence}>
             Voir la cité
           </button>
         </div>

@@ -2,7 +2,8 @@ import type { BuildingKind, Tier } from "./city.ts";
 
 /** Every number of the economy. Rates are per hour, durations in seconds (docs/game-design.md). */
 
-export type Resource = "wood" | "wine" | "gold" | "science";
+export type Resource = "wood" | "wine" | "gold" | "science" | "marble" | "crystal" | "sulphur";
+export const RESOURCES: readonly Resource[] = ["wood", "wine", "gold", "science", "marble", "crystal", "sulphur"];
 export type Job = "wood" | "wine" | "science";
 export type Cost = Partial<Record<Resource, number>>;
 
@@ -13,8 +14,8 @@ const COST_GROWTH = 1.75;
 const TIME_GROWTH = 1.6;
 const FIRST_BUILD = 20;
 const LONGEST_BUILD = 6 * 3600;
-/** Wine enters the cost of buildings from this level on, once the winepress can follow. */
-const WINE_FROM = 3;
+/** Level from which a resource enters the costs: once the winepress, then the harbour, can follow. */
+const COST_FROM: Partial<Record<Resource, number>> = { wine: 3, marble: 5, crystal: 5, sulphur: 5 };
 
 interface Spec {
   cost: Cost;
@@ -23,15 +24,15 @@ interface Spec {
 }
 
 export const SPECS: Record<BuildingKind, Spec> = {
-  palace: { cost: { wood: 70, wine: 12 }, ready: true },
+  palace: { cost: { wood: 70, wine: 12, marble: 4 }, ready: true },
   warehouse: { cost: { wood: 40 }, ready: true },
   sawmill: { cost: { wood: 45 }, ready: true },
-  winepress: { cost: { wood: 50 }, ready: true },
+  winepress: { cost: { wood: 50, sulphur: 2.5 }, ready: true },
   tavern: { cost: { wood: 60 }, ready: true },
   market: { cost: { wood: 55, wine: 8 }, ready: true },
-  temple: { cost: { wood: 65, wine: 10, gold: 20 }, ready: true },
-  academy: { cost: { wood: 60, wine: 10, gold: 25 }, ready: true },
-  harbor: { cost: {}, ready: false },
+  temple: { cost: { wood: 65, wine: 10, gold: 20, marble: 4 }, ready: true },
+  academy: { cost: { wood: 60, wine: 10, gold: 25, crystal: 3 }, ready: true },
+  harbor: { cost: { wood: 70, gold: 15 }, ready: true },
   shipyard: { cost: {}, ready: false },
   barracks: { cost: {}, ready: false },
 };
@@ -40,7 +41,7 @@ export const SPECS: Record<BuildingKind, Spec> = {
 export function costOf(kind: BuildingKind, level: number): Cost {
   const out: Cost = {};
   for (const [resource, base] of Object.entries(SPECS[kind].cost) as [Resource, number][])
-    if (resource !== "wine" || level >= WINE_FROM) out[resource] = Math.round(base * COST_GROWTH ** (level - 1));
+    if (level >= (COST_FROM[resource] ?? 1)) out[resource] = Math.round(base * COST_GROWTH ** (level - 1));
   return out;
 }
 
@@ -48,7 +49,7 @@ export function costOf(kind: BuildingKind, level: number): Cost {
 export const buildTime = (level: number): number =>
   Math.round(Math.min(LONGEST_BUILD, FIRST_BUILD * TIME_GROWTH ** (level - 1)));
 
-/** Largest stock of wood, and of wine. Gold and science are not limited. */
+/** Largest stock of each good. Gold and science are not limited. */
 export const capacity = (warehouse: number): number => Math.round(300 * 1.6 ** warehouse);
 
 export const maxPopulation = (palace: number): number => Math.round(40 + 18 * (palace - 1) + 2.4 * (palace - 1) ** 2);

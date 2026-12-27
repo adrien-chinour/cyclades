@@ -20,6 +20,17 @@ describe("la sauvegarde", () => {
     expect(load(store, 9000)).toEqual({ state, savedAt: 5000 });
   });
 
+  it("reprend une partie de la version 1, chantiers compris", () => {
+    const { research, voyages, trips, goals, ...rest } = newGame(1000);
+    const { marble, crystal, sulphur, ...stocks } = rest.stocks;
+    expect([research, voyages, trips, goals, marble, crystal, sulphur]).toHaveLength(7);
+    const site = { kind: "palace", level: 5, duration: 9 };
+    const old = { ...rest, stocks: { ...stocks, wood: 77 }, population: 51, queue: [site], siteEnds: 1009 };
+    const { state } = load(memory({ [SAVE_KEY]: JSON.stringify({ v: 1, savedAt: 1000, state: old }) }), 1000);
+    expect(state).toMatchObject({ population: 51, goals: 0, stocks: { wood: 77, marble: 0 }, trips: { naxos: 0 } });
+    expect(state.queue[0]).toEqual({ ...site, paid: { wood: 657, wine: 113 } });
+  });
+
   it("commence une partie quand il n’y en a pas", () => {
     expect(load(memory(), 7)).toEqual({ state: newGame(7), savedAt: null });
   });

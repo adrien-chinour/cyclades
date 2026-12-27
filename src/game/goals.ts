@@ -1,0 +1,112 @@
+import type { Cost } from "../data/balance.ts";
+import { BUILDINGS, type BuildingKind } from "../data/city.ts";
+import type { GameState } from "./state.ts";
+
+export interface Goal {
+  text: string;
+  /** Why it matters, or how to do it. */
+  hint: string;
+  now: (s: GameState) => number;
+  target: number;
+  reward: Cost;
+  /** Where to go: a building, or one of the other screens. */
+  where: BuildingKind | "research" | "archipelago";
+}
+
+const THE: Partial<Record<BuildingKind, string>> = {
+  warehouse: "l’entrepôt",
+  winepress: "le pressoir",
+  tavern: "la taverne",
+  market: "l’agora",
+  academy: "l’académie",
+  harbor: "le port",
+};
+const level = (kind: BuildingKind, target: number, hint: string, reward: Cost): Goal => ({
+  text: target === 1 ? `Construire ${THE[kind]}` : `${BUILDINGS[kind].name} au niveau ${target}`,
+  hint,
+  now: (s) => s.levels[kind],
+  target,
+  reward,
+  where: kind,
+});
+const total = (record: Record<string, number>): number => Object.values(record).reduce((a, b) => a + b, 0);
+
+/** One objective at a time: the first ones teach the game, the last ones give it a direction. */
+export const GOALS: readonly Goal[] = [
+  level("warehouse", 1, "Tes réserves débordent vite : agrandis-les.", { wood: 60 }),
+  level("winepress", 1, "Le vin rendra tes habitants heureux.", { wood: 60 }),
+  {
+    text: "Affecter 6 vignerons",
+    hint: "Choisis le pressoir et déplace le curseur.",
+    now: (s) => s.workers.wine,
+    target: 6,
+    reward: { wine: 60 },
+    where: "winepress",
+  },
+  level("tavern", 1, "Elle sert le vin et fait monter le bonheur.", { wood: 80 }),
+  level("palace", 2, "Il limite le niveau de tous les autres bâtiments.", { wood: 100, gold: 40 }),
+  level("market", 1, "Chaque habitant sans travail rapporte plus d’or.", { gold: 60 }),
+  level("academy", 1, "Tes savants y feront des découvertes.", { science: 30 }),
+  {
+    text: "Faire une première découverte",
+    hint: "Affecte des savants, puis ouvre la recherche.",
+    now: (s) => total(s.research),
+    target: 1,
+    reward: { wood: 150, gold: 40 },
+    where: "research",
+  },
+  level("harbor", 1, "La mer s’ouvre : un navire t’attend.", { wood: 120 }),
+  {
+    text: "Terminer un premier voyage",
+    hint: "Dans l’archipel, échange du vin ou du bois.",
+    now: (s) => total(s.trips),
+    target: 1,
+    reward: { gold: 80 },
+    where: "archipelago",
+  },
+  {
+    text: "Atteindre 60 habitants",
+    hint: "Améliore le palais, puis garde le bonheur au-dessus de 50.",
+    now: (s) => s.population,
+    target: 60,
+    reward: { wood: 200, wine: 80 },
+    where: "palace",
+  },
+  level("harbor", 2, "Naxos et son marbre deviennent accessibles.", { marble: 40 }),
+  level("palace", 5, "Il faut du marbre, à chercher à Naxos.", { gold: 200, crystal: 20 }),
+  level("temple", 3, "Le temple rend heureux sans dépenser de vin.", { wine: 300, sulphur: 30 }),
+  {
+    text: "Terminer 10 voyages",
+    hint: "Chaque voyage améliore les prix de l’île.",
+    now: (s) => total(s.trips),
+    target: 10,
+    reward: { marble: 120, crystal: 60 },
+    where: "archipelago",
+  },
+  {
+    text: "Faire 6 découvertes",
+    hint: "Une académie plus haute accueille plus de savants.",
+    now: (s) => total(s.research),
+    target: 6,
+    reward: { crystal: 120, gold: 500 },
+    where: "research",
+  },
+  {
+    text: "Atteindre 200 habitants",
+    hint: "Palais, taverne et temple avancent ensemble.",
+    now: (s) => s.population,
+    target: 200,
+    reward: { wood: 4000, wine: 1500 },
+    where: "palace",
+  },
+  level("palace", 10, "Une vraie cité, visible de toute la mer.", { gold: 5000, marble: 800 }),
+  {
+    text: "Faire 12 découvertes",
+    hint: "Kéa vend aussi son savoir.",
+    now: (s) => total(s.research),
+    target: 12,
+    reward: { crystal: 1500, sulphur: 1000 },
+    where: "research",
+  },
+  level("palace", 15, "Le sommet : ta cité domine les Cyclades.", { gold: 50_000 }),
+];

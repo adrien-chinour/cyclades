@@ -21,16 +21,16 @@ export interface BuildingInfo {
 }
 
 export const BUILDINGS: Record<BuildingKind, BuildingInfo> = {
-  palace: { name: "Palais", role: "Dirige la cité et l’administration des colonies." },
+  palace: { name: "Palais", role: "Dirige la cité : aucun autre bâtiment ne peut le dépasser." },
   temple: { name: "Temple", role: "Veille sur la cité ; les habitants y trouvent du réconfort." },
-  academy: { name: "Académie", role: "Les savants y mènent les recherches." },
+  academy: { name: "Académie", role: "Les savants y préparent les découvertes." },
   tavern: { name: "Taverne", role: "Sert le vin qui rend les habitants heureux." },
   market: { name: "Agora", role: "Le cœur du commerce et des rencontres." },
-  warehouse: { name: "Entrepôt", role: "Garde le bois, le vin et les autres ressources." },
+  warehouse: { name: "Entrepôt", role: "Garde le bois, le vin et ce que rapportent les navires." },
   sawmill: { name: "Scierie", role: "Débite le bois de la forêt voisine." },
   winepress: { name: "Pressoir", role: "Transforme le raisin des coteaux en vin." },
   barracks: { name: "Caserne", role: "Forme les hoplites qui défendent la cité." },
-  harbor: { name: "Port", role: "Accueille les navires marchands." },
+  harbor: { name: "Port", role: "Arme les navires qui commercent avec les autres îles." },
   shipyard: { name: "Chantier naval", role: "Construit et répare les navires." },
 };
 

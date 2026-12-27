@@ -44,22 +44,27 @@ Passants, navires, barques, mouettes, moulins : mouvements lents. Le réglage sy
 
 ## Interface
 
-Choix de l'utilisateur du 2026-12-27 : les **objets de la cité**. L'interface semble fabriquée dans le même monde que la
-maquette, en marbre et en bois peint. Aucune image : les matières sont peintes au chargement (`ui/materials.ts`), les
-icônes et les vues de bâtiments sont des rendus 3D des modèles du jeu (`render/portraits.ts`).
+Choix de l'utilisateur du 2026-12-27 : une interface **sombre**. Deux essais ont été écartés avant : l'interface plate
+(trop basique), puis les objets en marbre et bois peint. Référence retenue : la céramique à figures rouges, vernis noir,
+ivoire et un seul accent, la terre cuite. Surfaces planes, aucune texture ; la couleur vient du monde en 3D.
 
-| Objet | Rôle |
+| Élément | Rôle |
 |---|---|
-| Frise de marbre, méandre bleu et denticules | barre du haut ; chaque ressource dans une niche creusée |
-| Stèle de marbre sous un linteau de bois bleu | bâtiment choisi : sa vue 3D, son prochain aspect, l'amélioration |
-| Médaillon de bronze et écriteau de bois brut | chantier ; le bord doré se remplit avec l'avancement |
-| Planche de bois rouge | action principale, une seule par panneau |
-| Planche de bois brut | action secondaire |
-| Tablette au-dessus d'un bâtiment | niveau ; verte si l'amélioration est possible, bronze pendant le chantier |
-| Écriteau vert suspendu | fin de chantier, avec pluie de pétales et arpège de lyre |
+| Barre du haut | réserves, débits, habitants, bonheur ; les biens d'outre-mer apparaissent avec le port |
+| Colonne de gauche | objectif en cours, puis chantiers (cité) ou navires (archipel) |
+| Barre des écrans | Cité, Archipel, Recherche, Menu ; une pastille compte ce qui attend le joueur |
+| Panneau de droite | bâtiment ou île : vue 3D sur fond noir, effets, prix, action |
+| Terre cuite pleine | ce qu'on peut faire maintenant : une seule action principale par panneau |
+| Brun sombre | action secondaire, ou action impossible pour l'instant |
 
-- Relief : ce qui se presse est en saillie et s'enfonce ; ce qui se lit, ou ne peut pas être pressé, est creusé.
-- Dépenser fait voler les ressources de la frise au bâtiment ; annuler les fait revenir.
-- Sons synthétisés (`ui/sound.ts`), coupables dans le menu.
+- Icônes et vues de bâtiments : rendus 3D des modèles du jeu (`render/portraits.ts`).
+- Dépenser fait voler les ressources de la barre au bâtiment ; annuler ou recevoir une récompense les fait revenir.
+- Fin de chantier : annonce, pluie de pétales, arpège de lyre. Sons synthétisés (`ui/sound.ts`), coupables dans le menu.
 - Titres en GFS Didot, didone de la Greek Font Society ; texte en Commissioner.
-- Cibles tactiles d'au moins 40 px dans les panneaux. « Réduire les animations » supprime envols et balancements.
+- Sur mobile, barre des écrans en bas ; un panneau ouvert masque la colonne de gauche pour laisser voir son sujet.
+- Cibles tactiles d'au moins 40 px dans les panneaux. « Réduire les animations » supprime envols et apparitions.
+
+## Archipel
+
+Deuxième scène, même style : sept îles vues de haut, chacune avec sa roche (marbre blanc à Naxos, soufre jaune à Milos,
+cratère sombre à Théra). Les navires en mer suivent leur route en temps réel.

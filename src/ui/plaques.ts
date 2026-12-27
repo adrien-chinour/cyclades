@@ -1,6 +1,8 @@
 import { BUILDINGS, SLOTS, type BuildingKind, type Slot } from "../data/city.ts";
 import { offer } from "../game/commands.ts";
 import type { GameState } from "../game/state.ts";
+import { ISLANDS } from "../data/archipelago.ts";
+import { PLACE_IDS, type Place } from "../render/archipelago.ts";
 import type { CityView } from "../render/view.ts";
 
 /** Small plaques floating over the buildings: their level, and whether the next one is affordable. */
@@ -44,6 +46,42 @@ export class Plaques {
     for (const { slot, el, level } of this.items) {
       if (el.hidden) continue;
       const { x, y } = this.view.anchor(slot, /\d/.test(level.textContent) ? 4.6 : 2.2);
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+    }
+  }
+}
+
+/** Names of the islands on the map. */
+export class IslandNames {
+  private readonly items: { place: Place; el: HTMLElement }[];
+  private readonly root: HTMLElement;
+  private readonly view: CityView;
+
+  constructor(root: HTMLElement, view: CityView, choose: (place: Place) => void) {
+    this.root = root;
+    this.view = view;
+    this.items = PLACE_IDS.map((place) => {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "island-name";
+      el.textContent = place === "home" ? "Ta cité" : ISLANDS[place].name;
+      el.addEventListener("click", () => choose(place));
+      root.append(el);
+      return { place, el };
+    });
+  }
+
+  refresh(game: GameState, shown: Place | null): void {
+    for (const { place, el } of this.items) {
+      el.classList.toggle("far", place !== "home" && game.levels.harbor < ISLANDS[place].harbor);
+      el.classList.toggle("open", place === shown);
+    }
+  }
+
+  place(): void {
+    if (this.root.hidden) return;
+    for (const { place, el } of this.items) {
+      const { x, y } = this.view.islandAnchor(place);
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
     }
   }

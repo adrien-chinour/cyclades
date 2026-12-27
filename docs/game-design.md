@@ -28,9 +28,11 @@ pression : une absence ne détruit jamais rien.
 |---|---|---|
 | Bois | forêt de l'île | toutes les constructions |
 | Vin | coteaux | taverne (bonheur) |
-| Marbre, cristal, soufre | autres îles (étape 4) | grands bâtiments, science, armée |
-| Or | habitants sans travail | temple, académie, gages des savants, commerce (étape 4) |
-| Science | savants de l'académie | recherches (étape 3) |
+| Marbre | Naxos | palais et temple, à partir du niveau 5 |
+| Cristal | Théra | académie, à partir du niveau 5 |
+| Soufre | Milos | pressoir, à partir du niveau 5 ; armée (étape 5) |
+| Or | habitants sans travail | temple, académie, gages des savants, commerce |
+| Science | savants de l'académie | recherches |
 
 Une île ne porte qu'une ressource de luxe : l'expansion et le commerce viennent de là. L'île de départ a le vin.
 
@@ -50,7 +52,7 @@ Une île ne porte qu'une ressource de luxe : l'expansion et le commerce viennent
 ## Bâtiments
 
 Onze bâtiments, chacun sur son emplacement fixe ; trois emplacements restent libres pour la suite. Un chantier à la
-fois, deux autres en file. Un chantier se paie au départ ; l'annuler rend tout, dans la limite de l'entrepôt, et retire
+fois, deux autres en file. Un chantier se paie au départ ; l'annuler rend tout et retire
 les niveaux suivants du même bâtiment.
 
 Une partie commence avec un palais et une scierie de niveau 1, 24 habitants, 250 de bois et 50 d'or. Niveau maximal :
@@ -65,8 +67,8 @@ Une partie commence avec un palais et une scierie de niveau 1, 24 habitants, 250
 | Taverne | bonheur contre du vin | 2 |
 | Agora | or par habitant libre | 2 |
 | Temple | bonheur sans vin | 2 |
-| Académie | postes de savants | 2, recherches à l'étape 3 |
-| Port | navires marchands | 4 |
+| Académie | postes de savants | 2 |
+| Port | navires marchands : un, puis un de plus tous les trois niveaux ; cale | 4 |
 | Chantier naval | flotte | 5 |
 | Caserne | hoplites | 5 |
 
@@ -74,18 +76,37 @@ Coût d'un niveau : `base × 1,75^(niveau − 1)`, avec du vin à partir du nive
 
 L'aspect change en trois paliers : I (niveaux 1 à 4), II (5 à 9), III (10 et plus).
 
-## Extension (étapes 4 et 5)
+## Recherche
 
-- Trois vues enchaînées par le zoom : cité, île, archipel.
-- Chaque colonie augmente la corruption, que le palais compense.
+Quatre branches (économie, vie de la cité, savoir, navigation) de quatre découvertes chacune, apprises dans l'ordre et
+payées en science : 40, 300, 1 800 puis 9 000. Chaque découverte s'ajoute aux autres : production, logement, bonheur,
+prix et durée des chantiers, places dans la file, vitesse, cale et nombre de navires. Liste : `src/data/research.ts`.
+
+## Archipel
+
+- Six îles, chacune vend un seul bien et en accepte deux : Syros (bois), Délos (or), Naxos (marbre), Milos (soufre),
+  Théra (cristal), Kéa (science). Plus l'île est loin, plus le port doit être grand et le voyage long (3 à 40 minutes).
+- Un navire paie au départ et rapporte au retour, même jeu fermé. Il ne se perd jamais.
+- Une cargaison, une récompense ou un remboursement peut dépasser l'entrepôt : rien n'est perdu, la production attend.
+- Prix : 80 % de la valeur pour une île inconnue, 2 points de plus par voyage terminé, 30 au plus.
+
+## Objectifs
+
+Vingt objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
+une direction jusqu'au palais 15. Chacun donne une récompense à récupérer.
+
+## Extension (à venir)
+
+- Colonies sur les autres îles, avec une corruption que le palais compense.
 - Raids et batailles se résolvent seuls, avec un rapport. Une défaite coûte des ressources, jamais un bâtiment.
 
 ## Rythme mesuré
 
-Joueur automatique, une visite par minute : palais 2 en 8 minutes, 4 en 35 minutes, 10 en 6 heures, 15 en 2,4 jours.
-Trois visites par jour : palais 4 en 3 jours, 12 en 11 jours ; la file de trois chantiers est alors ce qui limite.
+Joueur automatique, une visite par minute : première découverte et premier voyage en 15 minutes, palais 4 en
+31 minutes, 10 en 7 heures, 15 en 2,2 jours. Trois visites par jour : palais 4 en 3 jours, 12 en 11 jours, 14 en
+14 jours ; la file de chantiers est alors ce qui limite, et la recherche l'allonge.
 
 ## À valider en jouant
 
-1. La taille de la file : un joueur qui vient peu la trouve vide presque tout le temps.
-2. L'utilité de la science, qui s'accumule sans servir avant l'étape 3.
+1. L'intérêt de Syros et de Kéa, que le joueur automatique n'utilise jamais.
+2. La taille de la file pour un joueur qui vient peu.

@@ -12,7 +12,7 @@ export interface Life {
   update(t: number): void;
 }
 
-function boat(size: number, sailColor: number, sail: boolean, seed: number): THREE.Group {
+export function boat(size: number, sailColor: number, sail: boolean, seed: number): THREE.Group {
   const m = new Model(seed);
   m.group({ scale: [size, size, size] }, () => {
     for (let i = 0; i < 9; i++) {

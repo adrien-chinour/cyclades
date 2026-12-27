@@ -58,6 +58,33 @@ const TOKENS: Record<Token, (m: Model) => void> = {
       }
     });
   },
+  marble(m) {
+    m.box(1.5, 0.62, 1.05, 0xf6f3ec, [0, 0, 0]);
+    m.box(0.95, 0.55, 0.8, 0xffffff, [-0.16, 0.62, -0.05]);
+    m.box(1.52, 0.05, 0.3, 0xb9c3cc, [0, 0.3, 0.39]);
+  },
+  crystal(m) {
+    for (const [x, z, h, lean] of [
+      [0, 0, 1.15, 0],
+      [-0.5, 0.15, 0.72, 0.4],
+      [0.5, 0.1, 0.82, -0.35],
+      [0.1, 0.5, 0.5, -0.1],
+    ])
+      m.add(new THREE.OctahedronGeometry(0.42), x ? 0x7fd4e6 : 0xa9ecf5, {
+        at: [x, h * 0.75, z],
+        rot: [0, x, lean],
+        scale: [0.75, h * 1.7, 0.75],
+      });
+  },
+  sulphur(m) {
+    for (const [x, y, z, r] of [
+      [-0.42, 0.35, 0, 0.5],
+      [0.42, 0.32, 0.1, 0.46],
+      [0, 0.32, 0.5, 0.36],
+      [0.02, 0.85, 0.05, 0.46],
+    ])
+      m.add(new THREE.DodecahedronGeometry(r), y > 0.5 ? 0xf6df4c : 0xe2bf2c, { at: [x, y, z], rot: [x * 3, y, z] });
+  },
   people(m) {
     m.cyl(0.62, 0.3, 1.05, C.lime, [0, 0, 0], 10);
     m.add(new THREE.BoxGeometry(0.28, 1.2, 0.2), C.aegean, { at: [0.02, 0.58, 0.4], rot: [-0.28, 0, 0.45] });
