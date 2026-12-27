@@ -19,6 +19,7 @@ import { App, AWAY, type Absence, type Light, type Screen, type UiActions, type 
 import { usePortraits } from "./ui/parts.tsx";
 import { fly } from "./ui/flights.ts";
 import { IslandNames, Plaques } from "./ui/plaques.ts";
+import { motion } from "./ui/motion.ts";
 import { play } from "./ui/sound.ts";
 import { amount, RESOURCE_NAMES } from "./ui/format.ts";
 import "./ui/style.css";
@@ -34,7 +35,6 @@ const LIGHT_KEY = "cyclades.light";
 const canvas = document.querySelector<HTMLCanvasElement>("#world")!;
 const ui = document.querySelector<HTMLElement>("#ui")!;
 const touch = window.matchMedia("(pointer: coarse)").matches;
-const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const portraits = new Portraits();
 usePortraits(portraits);
@@ -137,6 +137,7 @@ function refresh(): void {
   const shown = hovered ?? state.selected;
   view.highlight(shown);
   plaques.refresh(game, now, shown?.id ?? null);
+  view.setRaid(game.raidAt);
   view.setColonies(ISLAND_IDS.filter((id) => game.colonies[id].level > 0));
   names.refresh(game, hoveredPlace ?? state.island);
   view.highlightIsland(hoveredPlace ?? state.island);
@@ -409,7 +410,7 @@ let saved = 0;
 function loop(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  clock += still ? 0 : dt;
+  clock += motion() === "none" ? 0 : dt;
   if (tick() || now - drawn > 250) {
     drawn = now;
     refresh();
@@ -434,5 +435,6 @@ window.cyclades = {
   go,
 };
 refresh();
+if (motion() === "full" && !state.absence) view.arrive();
 void cloud.check();
 requestAnimationFrame(loop);

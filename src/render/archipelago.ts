@@ -8,6 +8,7 @@ import { house } from "./buildings.ts";
 import { C, geometry, Model, paint } from "./kit.ts";
 import { boat } from "./life.ts";
 import { Daylight, type Hour } from "./light.ts";
+import { Puffs } from "./puffs.ts";
 import { buildSea, type Sea } from "./sea.ts";
 
 export type Place = IslandId | "home" | "lair";
@@ -99,7 +100,7 @@ function land(): THREE.Mesh {
 
 function pennant(m: Model, color: number, foot: number): void {
   m.beam([0, foot, 0], [0, foot + 2.4, 0], 0.12, C.woodDark);
-  m.box(1.5, 0.8, 0.06, color, [0.8, foot + 1.5, 0]);
+  m.flag(1.5, 0.8, color, [0.8, foot + 1.9, 0]);
 }
 
 /** A colony: a few houses of ours by the shore, under a clay-red banner. */
@@ -167,6 +168,10 @@ export class ArchipelagoView {
   private readonly colonies = new Map<IslandId, THREE.Group>();
   private readonly hits: THREE.Mesh[] = [];
   private readonly ring: THREE.Mesh;
+  private readonly corsair = boat(0.7, 0x231c20, true, 40);
+  private readonly smoke = new Puffs();
+  /** When the pirates reach the city, or 0. */
+  raidAt = 0;
   private readonly rest = new THREE.Vector3();
   private glide: THREE.Vector3 | null = null;
 
@@ -190,6 +195,11 @@ export class ArchipelagoView {
     );
     this.ring.visible = false;
     this.scene.add(this.ring);
+    this.smoke.set([
+      { x: LAIR.x + 0.4, y: heightAt(LAIR.x + 0.4, LAIR.z + 1.6) + 2.6, z: LAIR.z + 1.6, kind: "smoke" },
+      { x: 24, y: heightAt(24, 24) + 0.2, z: 24, kind: "smoke" },
+    ]);
+    this.scene.add(this.corsair, this.smoke.mesh);
     this.controls = new MapControls(this.camera, canvas);
     this.controls.addEventListener("start", () => {
       this.glide = null;
@@ -312,10 +322,30 @@ export class ArchipelagoView {
     }
   }
 
+  /** The pirates wait around their island, then come for the city in the last quarter of an hour. */
+  private prowl(now: number, t: number): void {
+    const left = this.raidAt - now;
+    this.corsair.visible = left > 0;
+    if (left <= 0) return;
+    const near = 1 - left / 900_000;
+    if (near > 0) {
+      const from = LAIR.z + LAIR.r * 1.6;
+      const to = HOME.z - HOME.r * 1.15;
+      this.corsair.position.set(lerp(LAIR.x + 5, HOME.x + 3, near), 0.05, lerp(from, to, near));
+      this.corsair.rotation.set(0, 0, Math.sin(t * 0.8) * 0.06);
+      return;
+    }
+    const a = t * 0.12;
+    this.corsair.position.set(LAIR.x + Math.cos(a) * 7.4, 0.05, LAIR.z + Math.sin(a) * 6.6);
+    this.corsair.rotation.set(0, Math.atan2(-Math.sin(a) * 7.4, Math.cos(a) * 6.6), Math.sin(t * 0.8) * 0.06);
+  }
+
   frame(renderer: THREE.WebGLRenderer, voyages: readonly Route[], now: number, t: number, dt: number): void {
     this.sea.time.value = t;
     this.daylight.update(dt);
     this.place(voyages, now, t);
+    this.prowl(now, t);
+    this.smoke.update(t);
     const target = this.controls.target;
     if (this.glide) {
       const move = this.glide

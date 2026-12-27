@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mulberry32 } from "../core/rng.ts";
+import type { Slot } from "../data/city.ts";
 import { C, Model } from "./kit.ts";
 import { swell } from "./sea.ts";
 import type { Ground } from "./settle.ts";
@@ -9,6 +10,8 @@ import { streetCurves } from "./terrain.ts";
 export interface Life {
   group: THREE.Group;
   setCrowd(count: number): void;
+  /** Where builders are at work. */
+  setSite(slot: Slot | null): void;
   update(t: number): void;
 }
 
@@ -143,8 +146,42 @@ export function buildLife(ground: Ground): Life {
     };
   });
 
+  // Builders around a site, a mallet in hand.
+  const BUILDERS = 7;
+  const builders = {
+    tunic: new THREE.InstancedMesh(tunic.geometry, new THREE.MeshStandardMaterial({ color: C.saffron }), BUILDERS),
+    head: new THREE.InstancedMesh(head.geometry, head.material, BUILDERS),
+    mallet: new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.09, 0.42, 0.09).translate(0, 0.21, 0),
+      new THREE.MeshStandardMaterial({ color: C.woodDark }),
+      BUILDERS,
+    ),
+  };
+  for (const mesh of Object.values(builders)) {
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    group.add(mesh);
+  }
+  let site: Slot | null = null;
+
+  // Three dolphins cross the bay now and then.
+  const dolphins = [0, 1, 2].map((i) => {
+    const m = new Model(70 + i);
+    m.add(new THREE.IcosahedronGeometry(0.5, 1), 0x5f7f96, { scale: [0.55, 0.6, 1.7] });
+    m.add(new THREE.ConeGeometry(0.14, 0.5, 5), 0x5f7f96, { at: [0, 0.02, 0.95], rot: [Math.PI / 2, 0, 0] });
+    m.add(new THREE.ConeGeometry(0.16, 0.45, 4), 0x4c6a80, { at: [0, 0.4, -0.1], rot: [-0.5, 0, 0] });
+    m.box(0.8, 0.07, 0.28, 0x4c6a80, [0, 0, -0.95]);
+    const mesh = m.build();
+    group.add(mesh);
+    return mesh;
+  });
+
   const o = new THREE.Object3D();
   return {
+    setSite(slot) {
+      site = slot;
+      for (const mesh of Object.values(builders)) mesh.visible = slot !== null;
+    },
     group,
     setCrowd: (count) => {
       tunic.count = head.count = Math.min(90, count);
@@ -189,6 +226,38 @@ export function buildLife(ground: Ground): Life {
         head.setMatrixAt(i, o.matrix);
       }
       tunic.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = true;
+      for (let i = 0; site && i < BUILDERS; i++) {
+        const a = site.turn + (i / BUILDERS - 0.43) * 3.6;
+        const x = site.x + Math.sin(a) * site.r * 0.98;
+        const z = site.z + Math.cos(a) * site.r * 0.98;
+        const beat = t * (3.4 + (i % 3) * 0.5) + i * 1.9;
+        const y = ground(x, z) + 0.05 + Math.max(0, Math.sin(beat)) * 0.07;
+        o.scale.setScalar(1.25);
+        o.rotation.set(0, a + Math.PI, 0);
+        o.position.set(x, y + 0.25, z);
+        o.updateMatrix();
+        builders.tunic.setMatrixAt(i, o.matrix);
+        o.position.y = y + 0.59;
+        o.updateMatrix();
+        builders.head.setMatrixAt(i, o.matrix);
+        o.position.set(x + Math.cos(a) * 0.2, y + 0.35, z - Math.sin(a) * 0.2);
+        // Slow up, quick down.
+        o.rotation.set(0.3 + Math.max(0, Math.sin(beat + 0.6)) ** 0.5 * -1.1 + 1.1, a + Math.PI, 0, "YXZ");
+        o.updateMatrix();
+        builders.mallet.setMatrixAt(i, o.matrix);
+      }
+      o.scale.setScalar(1);
+      o.rotation.set(0, 0, 0, "XYZ");
+      if (site) for (const mesh of Object.values(builders)) mesh.instanceMatrix.needsUpdate = true;
+      for (const [i, d] of dolphins.entries()) {
+        const swim = (t - i * 0.55) % 17;
+        const leap = (swim % 2.1) / 1.25;
+        d.visible = swim > 0 && swim < 8.4 && leap < 1;
+        if (!d.visible) continue;
+        const x = -15 + swim * 3.2;
+        d.position.set(x, Math.sin(leap * Math.PI) * 1.5 - 0.35, 25 + i * 1.1);
+        d.rotation.set(-Math.cos(leap * Math.PI) * 0.9, Math.PI / 2, 0, "YXZ");
+      }
       for (const g of gulls) {
         const a = g.phase + t * g.speed;
         g.bird.position.set(g.cx + Math.cos(a) * g.r, g.y + Math.sin(t * 0.5 + g.phase), g.cz + Math.sin(a) * g.r);

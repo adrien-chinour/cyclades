@@ -4,6 +4,7 @@ import type { BuildingKind, Tier } from "../data/city.ts";
 import type { Unit } from "../data/war.ts";
 import { buildBuilding } from "./buildings.ts";
 import { C, dispose, Model } from "./kit.ts";
+import { wind } from "./wind.ts";
 
 export type Token = Resource | Unit | "people" | "joy";
 
@@ -212,7 +213,10 @@ export class Portraits {
     this.camera.lookAt(ball.center);
     this.scene.add(group);
     this.renderer.setSize(w, h, false);
+    // No passing cloud on a portrait.
+    wind.clouds.value = 0;
     this.renderer.render(this.scene, this.camera);
+    wind.clouds.value = 1;
     const url = this.renderer.domElement.toDataURL("image/webp", 0.92);
     this.scene.remove(group);
     dispose(group);

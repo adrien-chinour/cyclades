@@ -40,7 +40,13 @@ lumière porte des ombres.
 
 ## Vie
 
-Passants, navires, barques, mouettes, moulins : mouvements lents. Le réglage système « réduire les animations » les fige.
+Passants, navires, barques, mouettes, moulins : mouvements lents. Le vent incline les arbres et fait onduler les drapeaux,
+des ombres de nuages passent, les toits fument, la fontaine jaillit, des ouvriers frappent autour d'un chantier, des
+dauphins traversent la baie. Sur la carte, un navire noir tourne autour du repaire et fait route vers la cité dans le
+dernier quart d'heure avant un raid.
+
+Réglage « Animations » du menu : toutes, la cité seulement, aucune. Sans choix du joueur, un appareil réglé sur « réduire
+les animations » garde la vie de la cité, lente, et fige l'interface et la caméra.
 
 ## Interface
 
@@ -62,7 +68,8 @@ l'appareil. Neutres purs et un seul accent, la terre cuite ; surfaces planes, au
 - Fin de chantier : annonce, pluie de pétales, arpège de lyre. Sons synthétisés (`ui/sound.ts`), coupables dans le menu.
 - Titres en GFS Didot, didone de la Greek Font Society ; texte en Commissioner.
 - Sur mobile, barre des écrans en bas ; un panneau ouvert masque la colonne de gauche pour laisser voir son sujet.
-- Cibles tactiles d'au moins 40 px dans les panneaux. « Réduire les animations » supprime envols et apparitions.
+- Cibles tactiles d'au moins 40 px dans les panneaux. Envols, apparitions et arrivée de la caméra seulement avec
+  « Toutes » les animations.
 
 ## Archipel
 
