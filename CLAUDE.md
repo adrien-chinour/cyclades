@@ -6,7 +6,8 @@ design fait foi pour les règles du jeu, l'architecture pour le code, la directi
 ## Stack
 
 - TypeScript, Vite+ (convention `tooling-js` du workspace), Three.js pour le monde, Preact pour l'interface. Tout le
-  contenu visuel est généré par le code : aucun modèle 3D ni image.
+  contenu visuel est généré par le code : aucun modèle 3D ni image, sauf l'icône du jeu
+  (`public/favicon*`).
 - Prose en français, code et commentaires en anglais, Conventional Commits en français (cadre du workspace).
 - Serveur `server/` : Node 24 sans dépendance (TypeScript exécuté tel quel, `node:sqlite`), repris de Starfall.
 
