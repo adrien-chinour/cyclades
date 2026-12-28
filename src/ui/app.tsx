@@ -47,6 +47,8 @@ import type { CloudStatus, CloudView } from "../save/sync.ts";
 import { amount, perkLines, colonyText, rate, refusalText, RESOURCE_NAMES, span } from "./format.ts";
 import { motion, setMotion, type Motion } from "./motion.ts";
 import { play, setSound, soundOn } from "./sound.ts";
+import { News } from "./news.tsx";
+import { VERSION } from "../data/version.ts";
 
 export type Light = Hour | "auto";
 export type Screen = "city" | "archipelago" | "army" | "research";
@@ -276,6 +278,7 @@ function Dock({ state, actions }: Props) {
   const { game, now, screen } = state;
   const [menu, setMenu] = useState(false);
   const [backup, setBackup] = useState(false);
+  const [news, setNews] = useState(false);
   const science = stockAt(game, "science", now);
   const waiting: Record<Screen, number> = {
     city: game.visitor && screen !== "city" ? 1 : 0,
@@ -323,9 +326,14 @@ function Dock({ state, actions }: Props) {
             setMenu(false);
             setBackup(true);
           }}
+          openNews={() => {
+            setMenu(false);
+            setNews(true);
+          }}
         />
       )}
       {backup && <Backup state={state} actions={actions} close={() => setBackup(false)} />}
+      {news && <News close={() => setNews(false)} />}
     </nav>
   );
 }
@@ -336,7 +344,7 @@ const MOTIONS: readonly [Motion, string][] = [
   ["none", "Aucune"],
 ];
 
-function Menu({ state, actions, openBackup }: Props & { openBackup: () => void }) {
+function Menu({ state, actions, openBackup, openNews }: Props & { openBackup: () => void; openNews: () => void }) {
   const [sure, setSure] = useState(false);
   const [sound, setLocal] = useState(soundOn());
   const [move, setMove] = useState(motion());
@@ -383,6 +391,9 @@ function Menu({ state, actions, openBackup }: Props & { openBackup: () => void }
       </label>
       <button type="button" class="plain" onClick={openBackup}>
         Sauvegarde
+      </button>
+      <button type="button" class="plain" onClick={openNews}>
+        Nouveautés{VERSION === "dev" ? "" : ` · ${VERSION}`}
       </button>
       {sure ? (
         <>
