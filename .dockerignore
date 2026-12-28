@@ -5,5 +5,9 @@ dist
 .claude
 docs
 data
-scripts
+# scripts/ stays out, except what the build reads: the release the image is for.
+scripts/*
+!scripts/release.ts
+# Markdown stays out, except the changelog the game shows (src/data/changelog.ts).
 *.md
+!CHANGELOG.md

@@ -16,6 +16,7 @@ src/
   main.tsx   assemblage, entrées, boucle d'affichage
 server/      serveur Node sans dépendance : sert le jeu et l'API de sauvegarde (SQLite)
 scripts/essai/   captures et parcours joué dans un vrai navigateur (Playwright, Chrome de la machine)
+scripts/release.ts       version inscrite au build, depuis la release GitHub
 scripts/equilibrage.ts   parties entières jouées par le joueur automatique
 ```
 
@@ -63,7 +64,12 @@ les 20 dernières versions de chaque cité et 14 copies quotidiennes de la base.
 ## Déploiement
 
 `Dockerfile` : construction par Vite+, puis Node sur Alpine, port 3000, santé `/api/health`, données dans le volume
-`/data`. Coolify construit depuis GitHub ; rien ne se déploie au push. Production : <https://cyclades.chinour.fr>.
+`/data`. Coolify construit la tête de `main` à la publication d'une release GitHub (`.github/workflows/deploy.yml`) ; rien ne se
+déploie au push. Production : <https://cyclades.chinour.fr>. Marche à suivre : `README.md`, « Livrer ».
+
+La version vient de la release : `scripts/release.ts` lit `GAME_VERSION`, `GAME_RELEASE_DATE` et `GAME_RELEASE_TITLE` au
+build et les inscrit dans le code (`__GAME_RELEASE__`, lu par `data/version.ts`) ; sans elles, elle vaut `dev`.
+`data/changelog.ts` lit `CHANGELOG.md` (import `?raw`) et montre `## À venir` sous la version de la release.
 
 ## Rendu
 

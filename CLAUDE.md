@@ -18,6 +18,9 @@ design fait foi pour les règles du jeu, l'architecture pour le code, la directi
 - Le contenu (bâtiments, emplacements, recherches, coûts) vit dans `src/data` sous forme de tables typées.
 - Tout changement du schéma de sauvegarde ajoute une migration ; une sauvegarde existante doit toujours se charger.
 - Une règle de jeu modifiée se reporte dans `docs/game-design.md` dans la même PR.
+- Une PR qui change ce que voit le joueur ajoute ses lignes sous `## À venir` de `CHANGELOG.md`, affiché dans le menu du
+  jeu. La version n'est dans aucun fichier : elle vient de la release (tag `vX.Y.Z`, voir `README.md`, « Livrer »). Pas
+  de PR de version.
 - Ikariam inspire les mécaniques seulement : aucun nom propre, texte, visuel ni mise en page repris.
 - Un changement de rendu ou d'interface se vérifie sur captures, bureau et mobile (`scripts/essai/`).
 - Une PR qui touche au jeu ou à l'interface montre le résultat en tête de sa description : une animation courte s'il y a
