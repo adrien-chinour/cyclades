@@ -5,7 +5,7 @@ import { beckon } from "../game/visitors.ts";
 import { shift } from "../game/advance.ts";
 
 export const SAVE_KEY = "cyclades.save";
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type Doc = { v: number; savedAt: number; state: unknown };
@@ -79,6 +79,7 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     return s;
   },
   7: adding(7, "wonder"),
+  8: adding(8, "site", "lineage"),
 };
 
 export interface Loaded {

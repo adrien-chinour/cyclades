@@ -127,6 +127,16 @@ const raised = (stage: number, work = false): GameState => {
   s.wonder = work ? { stage, given: {}, ends: Date.now() + 5 * HOUR } : { stage, given, ends: 0 };
   return s;
 };
+const HIGH: Scene["camera"] = [0, 4, -16, 128, 0.98, 0.25];
+/** A later city on another island, with the ones before. */
+const heir = (site: number): GameState => ({
+  ...cityAt(7, 230, { goals: 21 }),
+  site,
+  lineage: [
+    { site: 0, population: 1012, heritage: "sailors" },
+    { site: site === 1 ? 2 : 1, population: 1140, heritage: "sages" },
+  ],
+});
 const absent = (): GameState => {
   const then = Date.now() - 9 * HOUR;
   return build(cityAt(4, 90, { at: then }), "palace", then);
@@ -190,6 +200,15 @@ const SCENES: Record<string, Scene> = {
   "plan-ouest-2": { game: () => unique("arsenal", "exchange", "oracle", 5), camera: [-24, 2, 1, 36, 1, 0] },
   "mobile-terrain": { game: () => cityAt(11, 420), select: "free-east", mobile: true },
   "unique-fiche": { game: () => unique("theatre", "lighthouse", "gardens", 3), select: "free-east" },
+  paros: { game: () => heir(1), camera: HIGH },
+  serifos: { game: () => heir(2), camera: HIGH },
+  amorgos: { game: () => heir(3), camera: HIGH },
+  "serifos-cite": { game: () => heir(2) },
+  fonder: { game: () => raised(5), select: "wonder", click: ".wonder .act" },
+  "mobile-fonder": { game: () => raised(5), select: "wonder", click: ".wonder .act", mobile: true },
+  lignee: { game: () => heir(2), select: "palace" },
+  "carte-lignee": { game: () => heir(3), screen: "archipelago" },
+  "carte-ainee": { game: () => heir(3), screen: "archipelago", click: '.island-name:text-is("Andros")' },
   colosse: { game: () => raised(5) },
   "colosse-0": { game: () => raised(0), camera: [18.5, 4, 18, 40, 1.15, 0.1] },
   "colosse-2": { game: () => raised(2, true), camera: [18.5, 5, 18, 40, 1.15, 0.1] },

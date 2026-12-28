@@ -92,7 +92,7 @@ prix et durée des chantiers, places dans la file, vitesse, cale et nombre de na
 
 ## Objectifs
 
-Trente-trois objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
+Trente-quatre objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
 une direction jusqu'au palais 15 et à la merveille. Chacun donne une récompense à récupérer.
 
 ## Âges et dieu protecteur
@@ -104,7 +104,7 @@ Chiffres et textes : `src/data/ages.ts`.
 | Village | 1 à 4 | la cité, la recherche, le commerce, les colonies |
 | Cité | 5 à 9 | le dieu protecteur, les visiteurs, les raids |
 | Puissance | 10 à 14 | les odyssées, les bâtiments uniques |
-| Légende | 15 | la merveille |
+| Légende | 15 | la merveille, puis une nouvelle cité |
 
 - Chaque nouvel âge s'annonce une fois.
 - Le temple honore un dieu parmi six, avec un avantage et une contrepartie. Le choix tient jusqu'au prochain âge : trois
@@ -155,6 +155,18 @@ Chiffres : `src/data/wonder.ts`. À partir du palais 15, sur le rocher de la bai
 - Toutes les ressources servent : sans colonies ni navires, le marbre, le soufre et le cristal manquent.
 - Bonheur +4 par étape ; achevé, voyages 15 % plus courts et or +15 %.
 - Mesuré avec le joueur automatique : 4,5 jours à une visite par heure, 7,5 à trois visites par jour.
+
+## Nouvelle cité et lignée
+
+Chiffres : `src/data/sites.ts`. Une fois la merveille achevée, quand le joueur le veut.
+
+- Il choisit une autre île : Paros (marbre sur place, bois −15 %), Sérifos (soufre, vin −15 %) ou Amorgos (cristal,
+  habitants −8 %). Relief, couleurs et végétation changent ; la baie et les emplacements restent les mêmes. Le gisement
+  grandit avec le palais et vaut, à la fin, une colonie au dernier niveau.
+- La cité repart d'un palais 1, avec une dot. Elle garde ses reliques, son renom et ses héritages.
+- L'ancienne cité reste sur la carte et envoie un tribut continu de bois, de vin et d'or, à l'échelle du palais actuel.
+- À chaque départ, un héritage au choix : science, chantiers, marine ou familles. Ils s'ajoutent d'une cité à l'autre.
+- La lignée se lit au palais ; la carte montre les trois dernières cités.
 
 ## Colonies
 

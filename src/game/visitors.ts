@@ -56,7 +56,8 @@ export function outcome(s: GameState, answer: Answer, now: number): Outcome {
 
 /** The sea learns the name of the city once its palace is high enough. Mutates `s`. */
 export function beckon(s: GameState, at: number): void {
-  if (s.levels.palace >= VISIT_FROM && !s.visits && !s.visitor && !s.nextVisit) s.nextVisit = at + FIRST_VISIT * 60_000;
+  // While someone waits there is no next visit either: only a city nobody ever called at has neither.
+  if (s.levels.palace >= VISIT_FROM && !s.visitor && !s.nextVisit) s.nextVisit = at + FIRST_VISIT * 60_000;
 }
 
 /** When someone next enters the bay. Nobody does while a visitor waits. */

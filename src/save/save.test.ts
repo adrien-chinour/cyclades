@@ -81,6 +81,8 @@ describe("la sauvegarde", () => {
       "later",
       "renown",
       "wonder",
+      "site",
+      "lineage",
     ] as const)
       delete old[key];
     const { palace, sawmill, harbor, ...rest } = newGame(0).levels;
@@ -99,6 +101,13 @@ describe("la sauvegarde", () => {
     old.levels = { ...old.levels, palace: 8 };
     const { state } = load(memory({ [SAVE_KEY]: JSON.stringify({ v: 6, savedAt: 1000, state: old }) }), 1000);
     expect(state).toMatchObject({ visitor: null, nextVisit: 1000 + 20 * 60_000 });
+  });
+
+  it("relit une deuxième cité", () => {
+    const store = memory();
+    const state = { ...newGame(1000), site: 2, lineage: [{ site: 0, population: 700, heritage: "sages" as const }] };
+    save(store, state, 5000);
+    expect(load(store, 9000)).toEqual({ state, savedAt: 5000 });
   });
 
   it("commence une partie quand il n’y en a pas", () => {

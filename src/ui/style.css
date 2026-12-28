@@ -1261,6 +1261,89 @@ h3 small {
   box-shadow: inset 0 0 0 2px var(--clay);
 }
 
+/* The next city, and the ones before */
+.founding .main {
+  margin-top: 12px;
+}
+.founding {
+  width: min(620px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  animation: rise 240ms ease-out;
+}
+.sites,
+.heirs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+.heirs {
+  grid-template-columns: 1fr 1fr;
+}
+.sites .plain,
+.heirs .plain {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  line-height: 1.35;
+}
+.sites .plain {
+  padding: 0 0 10px;
+  overflow: hidden;
+}
+.sites .plain > :not(img) {
+  padding-inline: 12px;
+}
+.sites img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  object-fit: cover;
+  margin-bottom: 8px;
+}
+.sites b,
+.sites small,
+.heirs b,
+.heirs small {
+  display: block;
+}
+.sites small,
+.heirs small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--soft);
+}
+.sites .price-paid {
+  color: var(--alert);
+}
+.sites [aria-pressed="true"],
+.heirs [aria-pressed="true"] {
+  background: var(--raise-2);
+  box-shadow: inset 0 0 0 2px var(--clay);
+}
+.lineage {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.lineage li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  line-height: 1.3;
+}
+.lineage img {
+  width: 76px;
+  border-radius: 4px;
+}
+.lineage small {
+  display: block;
+  color: var(--soft);
+}
+
 /* Visitors */
 .caller {
   padding: 8px 12px;

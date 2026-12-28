@@ -6,7 +6,8 @@
 src/
   core/      maths, générateur aléatoire à graine
   data/      contenu typé : bâtiments, emplacements, rues (city.ts), chiffres du jeu (balance.ts), relief (relief.ts),
-             odyssées et reliques (odyssey.ts),
+             odyssées et reliques (odyssey.ts), âges et dieux (ages.ts), bâtiments uniques (unique.ts), visiteurs
+             (visitors.ts), merveille (wonder.ts), îles où fonder une cité et héritages (sites.ts),
              recherches (research.ts), îles et échanges (archipelago.ts)
   game/      simulation : état, économie, avance du temps, commandes, objectifs (goals.ts), joueur automatique (bot.ts)
   save/      sauvegarde locale versionnée, migrations, sauvegarde en ligne (cloud.ts, sync.ts, protocol.ts)
@@ -31,6 +32,11 @@ le modifient que par des commandes.
 - Une règle qui change un débit doit créer un événement, sinon cette égalité se perd.
 - Les commandes (`game/commands.ts`) rendent un nouvel état, inchangé quand elles sont refusées ; `offer` donne le prix,
   la durée et la raison du refus.
+
+## Une île par page
+
+Le terrain, la mer et la carte sont construits une fois, pour l'île de la partie (`useSite`, avant la vue). Quand l'île ou
+la lignée change (nouvelle cité, sauvegarde venue d'un autre appareil), `main.tsx` enregistre puis recharge la page.
 
 ## Sauvegarde
 

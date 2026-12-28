@@ -330,7 +330,8 @@ describe("les objectifs", () => {
   });
 
   it("sont tous atteints par un joueur assidu", () => {
-    expect(play(10, 10 * 24 * 60).state.goals).toBe(GOALS.length);
+    // The last one asks to leave the city, which starts the list again.
+    expect(play(10, 10 * 24 * 60).state.goals).toBe(GOALS.length - 1);
   });
 });
 

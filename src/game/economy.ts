@@ -15,6 +15,7 @@ import {
 } from "../data/balance.ts";
 import { ISLAND_IDS, ISLANDS } from "../data/archipelago.ts";
 import { colonyYield, corruption } from "../data/colonies.ts";
+import { depositYield, SITES, tribute } from "../data/sites.ts";
 import { UNIT_IDS, UNITS } from "../data/war.ts";
 import { perksFor } from "./perks.ts";
 import type { GameState } from "./state.ts";
@@ -70,11 +71,15 @@ export function economy(s: GameState): Economy {
   const idle = idleCitizens(s);
   const wine = output(s, "wine");
   const demand = tavernDemand(s.levels.tavern);
-  const served = met(s.stocks.wine, wine, demand);
+  const abroad: Record<Resource, number> = { wood: 0, wine: 0, gold: 0, science: 0, marble: 0, crystal: 0, sulphur: 0 };
   const taxes = idle * GOLD_PER_CITIZEN * marketBonus(s.levels.market) * perks.gold * (1 - corruptionOf(s));
   const upkeep = upkeepOf(s);
-  const abroad: Record<Resource, number> = { wood: 0, wine: 0, gold: 0, science: 0, marble: 0, crystal: 0, sulphur: 0 };
   for (const id of ISLAND_IDS) abroad[ISLANDS[id].sells] += colonyYield(id, s.colonies[id].level);
+  const site = SITES[s.site];
+  if (site.deposit) abroad[site.deposit] += depositYield(site, s.levels.palace);
+  const sent = tribute(s.levels.palace);
+  for (const r of ["wood", "wine", "gold"] as const) abroad[r] += sent[r] * s.lineage.length;
+  const served = met(s.stocks.wine, wine + abroad.wine, demand);
   const income = taxes + abroad.gold;
   const wages = s.workers.science * GOLD_PER_SCHOLAR + upkeep;
   const paid = met(s.stocks.gold, income, wages);
@@ -96,7 +101,7 @@ export function economy(s: GameState): Economy {
     rates: {
       ...abroad,
       wood: output(s, "wood") + abroad.wood,
-      wine: served < 1 ? 0 : wine - demand,
+      wine: served < 1 ? 0 : wine + abroad.wine - demand,
       gold: paid < 1 ? 0 : income - wages,
       science: output(s, "science") * paid + abroad.science,
     },

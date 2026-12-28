@@ -5,7 +5,8 @@ import { STAGES, WONDER_FROM, WONDER_SLOT } from "../data/wonder.ts";
 import { kindOn, type GameState } from "../game/state.ts";
 import { ISLANDS } from "../data/archipelago.ts";
 import { ODYSSEY_FROM } from "../data/odyssey.ts";
-import { PLACE_IDS, type Place } from "../render/archipelago.ts";
+import { SITES } from "../data/sites.ts";
+import { isElder, PLACE_IDS, type Place } from "../render/archipelago.ts";
 import type { CityView } from "../render/view.ts";
 
 /** Small plaques floating over the buildings: their level, and whether the next one is affordable. */
@@ -69,23 +70,34 @@ export class Plaques {
   }
 }
 
-const nameOf = (place: Place): string =>
-  place === "home" ? "Ta cité" : place === "lair" ? "Repaire" : place === "mist" ? "La brume" : ISLANDS[place].name;
+/** `elders`: sites of the older cities on the map. */
+const nameOf = (place: Place, elders: readonly number[]): string =>
+  isElder(place)
+    ? SITES[elders[Number(place.at(-1))]].name
+    : place === "home"
+      ? "Ta cité"
+      : place === "lair"
+        ? "Repaire"
+        : place === "mist"
+          ? "La brume"
+          : ISLANDS[place].name;
 
 /** Names of the islands on the map. */
 export class IslandNames {
   private readonly items: { place: Place; el: HTMLElement }[];
+  private readonly elders: readonly number[];
   private readonly root: HTMLElement;
   private readonly view: CityView;
 
-  constructor(root: HTMLElement, view: CityView, choose: (place: Place) => void) {
+  constructor(root: HTMLElement, view: CityView, choose: (place: Place) => void, elders: readonly number[]) {
     this.root = root;
     this.view = view;
-    this.items = PLACE_IDS.map((place) => {
+    this.elders = elders;
+    this.items = [...PLACE_IDS, ...elders.map((_, i) => `elder${i}` as Place)].map((place) => {
       const el = document.createElement("button");
       el.type = "button";
       el.className = "island-name";
-      el.textContent = nameOf(place);
+      el.textContent = nameOf(place, elders);
       el.addEventListener("click", () => choose(place));
       root.append(el);
       return { place, el };
@@ -100,12 +112,13 @@ export class IslandNames {
           ? !game.levels.shipyard
           : place === "mist"
             ? game.levels.palace < ODYSSEY_FROM
-            : place !== "home" && game.levels.harbor < ISLANDS[place].harbor,
+            : place !== "home" && !isElder(place) && game.levels.harbor < ISLANDS[place].harbor,
       );
       el.classList.toggle("open", place === shown);
       el.classList.toggle("calls", place === "mist" && game.odyssey?.phase === "stop");
-      const level = place !== "home" && place !== "lair" && place !== "mist" ? game.colonies[place].level : 0;
-      const text = `${nameOf(place)}${level ? ` · ${level}` : ""}`;
+      const level =
+        place !== "home" && place !== "lair" && place !== "mist" && !isElder(place) ? game.colonies[place].level : 0;
+      const text = `${nameOf(place, this.elders)}${level ? ` · ${level}` : ""}`;
       if (el.textContent !== text) el.textContent = text;
     }
   }

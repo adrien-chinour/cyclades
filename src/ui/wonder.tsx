@@ -55,6 +55,11 @@ export function WonderPanel({ state, actions }: { state: UiState; actions: UiAct
                 </div>
               ))}
             </dl>
+            <h3>Et maintenant ?</h3>
+            <p>D’autres îles n’ont encore jamais vu de ville. Tu peux rester ici aussi longtemps que tu veux.</p>
+            <button type="button" class="act main" onClick={actions.openFounding}>
+              Fonder une nouvelle cité
+            </button>
           </>
         )}
         {open && next && (
