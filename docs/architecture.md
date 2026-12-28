@@ -34,6 +34,13 @@ le modifient que par des commandes.
 - Les commandes (`game/commands.ts`) rendent un nouvel état, inchangé quand elles sont refusées ; `offer` donne le prix,
   la durée et la raison du refus.
 
+## Batailles
+
+`src/game/tactics.ts` contient les règles, pures : chaque ordre rend une nouvelle bataille et la liste de ce qui s'est
+passé. La bataille vit dans `expedition.battle`, donc dans la sauvegarde ; tant qu'elle existe, l'expédition n'a plus
+d'événement daté, ce qui garde l'absence exacte. `src/battle.tsx` prend les ordres et fait jouer la liste par
+`src/render/battle.ts`, sur son propre canevas ; la vue de la cité est en pause pendant ce temps.
+
 ## Une île par page
 
 Le terrain, la mer et la carte sont construits une fois, pour l'île de la partie (`useSite`, avant la vue). Quand l'île ou

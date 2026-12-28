@@ -1,6 +1,10 @@
 # Proposition : un combat où l'on décide
 
-Statut : à discuter. Rien n'est développé. Les chiffres proposés sont des points de départ, à régler au bot.
+Statut : en partie remplacée, voir la décision. Les chiffres proposés sont des points de départ, à régler au bot.
+
+> **Décision** : le combat au tour par tour a été retenu après une démo. Il remplace les ordres de bataille (point 2) et
+> la scène 3D (point 3) ; règles en place dans `docs/game-design.md`. Restent à faire : défendre soi-même contre un raid,
+> les raids recalibrés (point 4) et les capitaines (point 5).
 
 ## Ce qui ne va pas aujourd'hui
 

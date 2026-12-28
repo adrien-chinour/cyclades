@@ -39,7 +39,7 @@ import { ElderPanel, Founding, Lineage } from "./lineage.tsx";
 import { WonderPanel } from "./wonder.tsx";
 import { Audience, Caller, type Talk } from "./visitor.tsx";
 import { MistPanel, odysseyText } from "./odyssey.tsx";
-import { ArmyScreen, ReportLine, Threat, Trainer } from "./army.tsx";
+import { Ashore, ArmyScreen, ReportLine, Threat, Trainer } from "./army.tsx";
 import { capital, portraits, Price, Title, TokenImage } from "./parts.tsx";
 import { formatCode } from "../save/cloud.ts";
 import type { CloudDoc } from "../save/protocol.ts";
@@ -101,6 +101,9 @@ export interface UiActions {
   settle: (island: IslandId) => void;
   train: (unit: Unit, count: number) => void;
   attack: (army: Army) => void;
+  /** Opens the battle that waits at the lair, or leaves it to the officers. */
+  command: () => void;
+  delegate: () => void;
   claim: () => void;
   honour: (god: GodId) => void;
   greetAge: () => void;
@@ -153,6 +156,7 @@ export function App({ state, actions }: Props) {
           <>
             <GoalCard state={state} actions={actions} />
             <Caller state={state} actions={actions} />
+            <Ashore state={state} actions={actions} />
             <Threat state={state} e={e} actions={actions} />
           </>
         )}
@@ -283,13 +287,13 @@ function Dock({ state, actions }: Props) {
   const waiting: Record<Screen, number> = {
     city: game.visitor && screen !== "city" ? 1 : 0,
     archipelago: Math.max(0, fleet(game) - shipsOut(game)) + (game.odyssey?.phase === "stop" ? 1 : 0),
-    army: 0,
+    army: game.expedition?.battle ? 1 : 0,
     research: BRANCH_IDS.filter((b) => affordable(game, b, science)).length,
   };
   const names: [Screen, string, string][] = [
     ["city", "Cité", "visiteur au port"],
     ["archipelago", "Archipel", "navires prêts"],
-    ["army", "Armée", ""],
+    ["army", "Armée", "bataille à mener"],
     ["research", "Recherche", "découvertes possibles"],
   ];
   return (
@@ -678,13 +682,23 @@ function Fleet({ state, actions }: Props) {
             <button type="button" class="row" onClick={() => actions.go("army")}>
               <TokenImage name="trireme" />
               <span>
-                <b>{expedition.fought ? "Retour de l’expédition" : `Assaut du repaire ${expedition.level}`}</b>
-                <small>dans {span((expedition.fought ? expedition.returns : expedition.strikes) - now)}</small>
+                <b>
+                  {expedition.battle
+                    ? `Devant le repaire ${expedition.level}`
+                    : expedition.fought
+                      ? "Retour de l’expédition"
+                      : `Vers le repaire ${expedition.level}`}
+                </b>
+                <small>
+                  {expedition.battle
+                    ? "La bataille attend tes ordres"
+                    : `dans ${span((expedition.fought ? expedition.returns : expedition.strikes) - now)}`}
+                </small>
               </span>
             </button>
             <i
               style={{
-                transform: `scaleX(${clamp((now - expedition.leaves) / (expedition.returns - expedition.leaves), 0, 1)})`,
+                transform: `scaleX(${expedition.battle ? 0.5 : clamp((now - expedition.leaves) / (expedition.returns - expedition.leaves), 0, 1)})`,
               }}
             />
           </li>

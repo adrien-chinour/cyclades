@@ -123,6 +123,19 @@ const TOKENS: Record<Token, (m: Model) => void> = {
       for (const y of [0.87, 1.03]) m.box(0.34, 0.1, 0.05, C.crimson, [-0.5, y - 0.05, 0.05]);
     });
   },
+  rider(m) {
+    // A horse, seen from the side.
+    const coat = 0xb9824f;
+    const dark = 0x4a2f20;
+    m.box(1.25, 0.6, 0.5, coat, [-0.1, 0.75, 0]);
+    for (const x of [-0.6, 0.4]) for (const z of [-0.15, 0.15]) m.box(0.17, 0.8, 0.17, z > 0 ? coat : dark, [x, 0, z]);
+    m.beam([0.42, 1.15, 0], [0.82, 1.85, 0], 0.4, coat);
+    m.beam([0.72, 1.9, 0], [1.3, 1.6, 0], 0.32, coat);
+    m.beam([0.2, 1.3, 0], [0.62, 2.08, 0], 0.17, dark);
+    for (const z of [-0.09, 0.09]) m.add(new THREE.ConeGeometry(0.08, 0.26, 5), coat, { at: [0.74, 2.16, z] });
+    m.beam([-0.7, 1.28, 0], [-1.05, 0.5, 0], 0.17, dark);
+    m.box(0.66, 0.1, 0.58, C.crimson, [-0.15, 1.33, 0]);
+  },
   trireme(m) {
     for (let i = 0; i < 9; i++) {
       const u = (i / 8) * 2 - 1;

@@ -180,18 +180,31 @@ Chiffres : `src/data/colonies.ts`.
 
 ## Guerre
 
-Chiffres : `src/data/war.ts`. Tout se résout seul, avec un rapport.
+Chiffres : `src/data/war.ts` (unités, raids) et `src/data/tactics.ts` (batailles).
 
-- Hoplite : force 10. Archer : 14 derrière un hoplite, 5 à découvert. Trière : force navale 20, transporte huit soldats.
-  Ils partent des habitants sans travail et touchent une solde ; impayés, ils se battent jusqu'à moitié moins bien.
-- Bataille : la mer d'abord, qui fixe la part des assaillants débarqués (30 % au moins), puis la terre, où le plus fort
-  l'emporte. Plus c'est serré, plus le vainqueur perd de monde. La chance joue pour 10 % et l'écran annonce l'issue :
-  assurée, incertaine ou perdue.
+- Hoplites, archers, cavaliers et trières (huit soldats chacune) partent des habitants sans travail et touchent une
+  solde ; impayés, ils se battent jusqu'à moitié moins bien.
 - Raids : à partir du palais 5, un ordre du joueur attire les pirates, qui arrivent 3 à 5 heures plus tard. Le suivant
   attend un nouvel ordre : une absence, même d'un mois, coûte un raid au plus. Un raid perdu prend 12 % du bois, du vin
   et de l'or ; un raid repoussé rapporte.
-- Repaires : quinze, de plus en plus forts, à cinq minutes de mer. Chacun se prend une fois et rapporte or, marbre et
-  cristal.
+- Défense de la cité : chaque soldat compte autant, la milice et la caserne s'ajoutent. La mer d'abord, qui fixe la part
+  des assaillants débarqués (30 % au moins), puis la terre. La chance joue pour 10 % et l'écran annonce l'issue.
+- Repaires : quinze, de plus en plus forts, à cinq minutes de mer. L'écran Armée montre le terrain et les pirates avant
+  le départ. Chacun se prend une fois et rapporte or, marbre et cristal.
+
+### Bataille au tour par tour
+
+Un repaire se prend sur un plateau de 7 × 7 cases, avec cinq groupes au plus. Aucun hasard : les pertes annoncées sont
+exactes.
+
+- L'hoplite bat le cavalier, le cavalier bat l'archer, l'archer bat l'hoplite : × 1,5 dans un sens, × 0,75 dans l'autre.
+- Un groupe marche une fois et frappe une fois par tour. Arriver au contact d'hoplites arrête la marche. L'archer tire à
+  trois cases sans riposte. Le cavalier gagne 10 % par case parcourue. Se mettre en garde retire 30 % des dégâts.
+- Une colline retire 25 % des dégâts et allonge le tir d'une case ; un rocher bloque le passage.
+- Trop peu de trières face à la flotte du repaire : une partie des groupes débarque au deuxième tour.
+- Au bout de douze tours, l'assaut est perdu. La moitié des hommes tombés ne sont que blessés et rentrent avec les autres.
+- La bataille attend les ordres, même jeu fermé, sans limite de temps. On peut la confier aux officiers, qui jouent moins
+  bien qu'un joueur attentif, ou se replier.
 
 ## Rythme mesuré
 

@@ -1018,6 +1018,30 @@ h3 small {
   padding: 10px 14px;
   line-height: 1.35;
 }
+.ashore {
+  display: grid;
+  gap: 4px;
+  padding: 11px 14px 13px;
+  line-height: 1.35;
+  border-color: var(--clay);
+}
+.ashore .act {
+  margin-top: 8px;
+}
+.foes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 4px;
+}
+.foes li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.foes .glyph {
+  color: var(--alert);
+}
 .threat:not(.win) {
   border-color: var(--alert);
 }

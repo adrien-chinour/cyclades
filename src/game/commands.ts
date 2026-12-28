@@ -21,7 +21,20 @@ import {
   type IslandId,
 } from "../data/archipelago.ts";
 import { COLONY_MAX, COLONY_TRIPS, colonyCost, colonySlots, colonyTime, SETTLERS } from "../data/colonies.ts";
-import { garrison, LAIR_MINUTES, NO_ARMY, SEATS, trainingSpeed, UNITS, type Army, type Unit } from "../data/war.ts";
+import {
+  garrison,
+  LAIR_MINUTES,
+  NO_ARMY,
+  SEATS,
+  trainingSpeed,
+  UNITS,
+  type Army,
+  type Unit,
+  soldiersIn,
+} from "../data/war.ts";
+import { KIND_IDS } from "../data/tactics.ts";
+import { autoPlay, type Battle } from "./tactics.ts";
+import { conclude } from "./war.ts";
 import { ageAt, type GodId } from "../data/ages.ts";
 import { PLOT_IDS, type BuildingKind, type PlotId, type UniqueKind } from "../data/city.ts";
 import { isUnique, RAZE_SHARE } from "../data/unique.ts";
@@ -349,16 +362,20 @@ export function train(state: GameState, unit: Unit, count: number, now: number):
 /** The part of `wanted` that can board: what is at home, within the seats of its triremes. */
 export function boarding(s: GameState, wanted: Army): Army {
   const trireme = clamp(Math.floor(wanted.trireme), 0, s.army.trireme);
-  const hoplite = clamp(Math.floor(wanted.hoplite), 0, Math.min(s.army.hoplite, trireme * SEATS));
-  const archer = clamp(Math.floor(wanted.archer), 0, Math.min(s.army.archer, trireme * SEATS - hoplite));
-  return { hoplite, archer, trireme };
+  const army: Army = { ...NO_ARMY, trireme };
+  let seats = trireme * SEATS;
+  for (const kind of KIND_IDS) {
+    army[kind] = clamp(Math.floor(wanted[kind]), 0, Math.min(s.army[kind], seats));
+    seats -= army[kind];
+  }
+  return army;
 }
 
 /** Sends an army to the pirates' lair. One expedition at a time. */
 export function attack(state: GameState, wanted: Army, now: number): GameState {
   const ready = advance(state, now);
   const army = { ...NO_ARMY, ...boarding(ready, wanted) };
-  if (ready.expedition || !army.trireme || army.hoplite + army.archer === 0) return ready;
+  if (ready.expedition || !army.trireme || !soldiersIn(army)) return ready;
   const way = Math.round(LAIR_MINUTES * 60_000 * perksFor(ready).sailTime);
   return command(ready, now, (s) => {
     for (const unit of Object.keys(army) as Unit[]) s.army[unit] -= army[unit];
@@ -368,10 +385,26 @@ export function attack(state: GameState, wanted: Army, now: number): GameState {
       leaves: now,
       strikes: now + way,
       returns: now + 2 * way,
+      battle: null,
       fought: false,
       loot: {},
     };
   });
+}
+
+/** The battle at the lair, one order later. Once over, the ships sail home. */
+export function fight(state: GameState, battle: Battle, now: number): GameState {
+  const ready = advance(state, now);
+  if (!ready.expedition?.battle) return ready;
+  return command(ready, now, (s) => {
+    if (battle.over) conclude(s, battle, now);
+    else s.expedition!.battle = battle;
+  });
+}
+/** Lets the officers finish the battle. */
+export function delegate(state: GameState, now: number): GameState {
+  const { battle } = state.expedition ?? {};
+  return battle ? fight(state, autoPlay(battle), now) : advance(state, now);
 }
 
 export interface Outfit {

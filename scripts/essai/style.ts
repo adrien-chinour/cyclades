@@ -3,6 +3,7 @@
  * is slow, so run a few scenes per process, in parallel.
  */
 import type {} from "../../src/main.tsx";
+import { advance } from "../../src/game/advance.ts";
 import { attack, build, sail } from "../../src/game/commands.ts";
 import type { UniqueKind } from "../../src/data/city.ts";
 import type { VisitId } from "../../src/data/visitors.ts";
@@ -51,7 +52,7 @@ const war = (extra: Partial<GameState> = {}): GameState => {
   s.workers = { wood: 70, wine: 60, science: 20 };
   return {
     ...s,
-    army: { hoplite: 24, archer: 18, trireme: 5 },
+    army: { hoplite: 24, archer: 18, rider: 12, trireme: 7 },
     training: [{ unit: "trireme", count: 2, starts: now - 100_000, ends: now + 200_000 }],
     raidAt: now + 2.2 * HOUR,
     raidLevel: 4,
@@ -65,7 +66,7 @@ const war = (extra: Partial<GameState> = {}): GameState => {
         won: false,
         ours: 48,
         theirs: 57,
-        lost: { hoplite: 4, archer: 1, trireme: 1 },
+        lost: { hoplite: 4, archer: 1, rider: 0, trireme: 1 },
         goods: { wood: 812, wine: 240, gold: 310 },
       },
       {
@@ -75,12 +76,17 @@ const war = (extra: Partial<GameState> = {}): GameState => {
         won: true,
         ours: 122,
         theirs: 68,
-        lost: { hoplite: 1, archer: 0, trireme: 0 },
+        lost: { hoplite: 1, archer: 0, rider: 0, trireme: 0 },
         goods: { gold: 338, marble: 63, crystal: 32 },
       },
     ],
     ...extra,
   };
+};
+/** The army has just reached the lair: the battle waits. */
+const ashore = (): GameState => {
+  const sent = attack(war({ raidAt: 0 }), { hoplite: 24, archer: 18, rider: 12, trireme: 7 }, Date.now() - 600_000);
+  return advance(sent, sent.expedition!.strikes);
 };
 /** Late game: a ship waits at its third stop, three relics on the square. */
 const misty = (extra: Partial<GameState> = {}): GameState => {
@@ -163,15 +169,18 @@ const SCENES: Record<string, Scene> = {
   archipel: { game: trading, screen: "archipelago" },
   "archipel-echange": { game: () => cityAt(4, 110), screen: "archipelago", click: ".island-name:text-is('Naxos')" },
   "archipel-nuit": { game: trading, screen: "archipelago", light: "nuit" },
+  devant: { game: ashore },
+  bataille: { game: ashore, click: ".ashore .act" },
+  "mobile-bataille": { game: ashore, click: ".ashore .act", mobile: true },
   armee: { game: war, screen: "army" },
   "ville-pirates": { game: war, select: "barracks" },
   colonies: {
-    game: () => attack(war(), { hoplite: 20, archer: 12, trireme: 4 }, Date.now() - 90_000),
+    game: () => attack(war(), { hoplite: 20, archer: 12, rider: 0, trireme: 4 }, Date.now() - 90_000),
     screen: "archipelago",
     click: ".island-name:text-is('Naxos · 2')",
   },
   "carte-guerre": {
-    game: () => attack(war(), { hoplite: 20, archer: 12, trireme: 4 }, Date.now() - 90_000),
+    game: () => attack(war(), { hoplite: 20, archer: 12, rider: 0, trireme: 4 }, Date.now() - 90_000),
     screen: "archipelago",
   },
   "mobile-carte": { game: war, screen: "archipelago", mobile: true },

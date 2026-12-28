@@ -4,7 +4,9 @@ import {
   battle,
   forceOf,
   LAIR_MAX,
-  lairForce,
+  lairFleet,
+  HEALED,
+  NO_ARMY,
   lairLoot,
   militia,
   RAID_DELAY,
@@ -17,6 +19,8 @@ import {
   type Army,
   type Force,
 } from "../data/war.ts";
+import { KIND_IDS, lairBands, terrainOf } from "../data/tactics.ts";
+import { autoPlay, fallen, muster, newBattle, survivors, type Battle } from "./tactics.ts";
 import { perksFor } from "./perks.ts";
 import type { GameState, Report } from "./state.ts";
 
@@ -53,12 +57,38 @@ const forecast = (wins: (luck: number) => boolean): Forecast => {
 export const raidForecast = (s: GameState, paid: number, level = s.raidLevel): Forecast =>
   forecast((k) => !battle(raidForce(level), scaled(defence(s, paid), k)).won);
 
-/** How `army` would fare against the pirates' lair. */
-export const assaultForecast = (s: GameState, army: Army, paid: number): Forecast =>
-  forecast((k) => battle(scaled(strength(s, army, paid), k), lairForce(s.lair)).won);
+const landBattle = (s: GameState, army: Army, level: number, paid: number): Battle => {
+  const groups = muster(army);
+  const { sea } = strength(s, army, paid);
+  const ashore = Math.max(1, Math.round(groups.length * Math.min(1, sea / lairFleet(level))));
+  return newBattle(terrainOf(level), groups, lairBands(level), { power: perksFor(s).power * morale(paid), ashore });
+};
+
+export interface Outlook {
+  forecast: Forecast;
+  /** Groups that land on the first turn, out of how many. */
+  ashore: number;
+  groups: number;
+}
+let seen: { key: string; outlook: Outlook } | null = null;
+/** How `army` would do against the lair if the machine led it. Remembered: the screen asks all the time. */
+export function outlook(s: GameState, army: Army, paid: number): Outlook {
+  const battle = landBattle(s, army, s.lair, paid);
+  const key = JSON.stringify([battle, s.lair]);
+  if (seen?.key === key) return seen.outlook;
+  const ours = battle.troops.filter((t) => t.side === "us");
+  let forecast: Forecast = "lose";
+  if (ours.length) {
+    const end = autoPlay(battle);
+    const beaten = fallen(end, "them") / battle.troops.reduce((n, t) => n + (t.side === "them" ? t.start : 0), 0);
+    forecast = end.over === "won" ? "win" : beaten > 0.5 ? "unsure" : "lose";
+  }
+  seen = { key, outlook: { forecast, ashore: ours.filter((t) => t.lands === 1).length, groups: ours.length } };
+  return seen.outlook;
+}
 
 function decimate(army: Army, share: number): Army {
-  const lost: Army = { hoplite: 0, archer: 0, trireme: 0 };
+  const lost: Army = { ...NO_ARMY };
   for (const unit of UNIT_IDS) {
     lost[unit] = Math.round(army[unit] * share);
     army[unit] -= lost[unit];
@@ -91,30 +121,32 @@ export function raid(s: GameState, at: number, paid: number): void {
   s.raidAt = 0;
 }
 
-/** Our expedition reaches the lair. Mutates `s`. */
-export function assault(s: GameState, at: number, paid: number): void {
+/** Our expedition reaches the lair: the battle waits for orders, for as long as it takes. Mutates `s`. */
+export function assault(s: GameState, paid: number): void {
   const trip = s.expedition!;
-  const result = battle(scaled(strength(s, trip.army, paid), luck(s)), lairForce(trip.level));
+  trip.battle = landBattle(s, trip.army, trip.level, paid);
+}
+
+/** The battle of the lair is over, or given up: count the fallen and sail home. Mutates `s`. */
+export function conclude(s: GameState, battle: Battle, at: number): void {
+  const trip = s.expedition!;
+  const won = battle.over === "won";
+  const left = survivors(battle);
+  const lost: Army = { ...NO_ARMY };
+  for (const kind of KIND_IDS) {
+    lost[kind] = Math.ceil((trip.army[kind] - left[kind]) * (1 - HEALED));
+    trip.army[kind] -= lost[kind];
+  }
   const goods: Cost = {};
-  if (result.won) {
+  if (won) {
     for (const [r, n] of Object.entries(lairLoot(trip.level)) as [Resource, number][])
       goods[r] = Math.round(n * perksFor(s).loot);
     s.lair = Math.min(LAIR_MAX + 1, trip.level + 1);
   }
-  const lost = decimate(trip.army, result.attackerLoss);
-  trip.loot = goods;
-  trip.fought = true;
-  file(s, {
-    at,
-    kind: "lair",
-    level: trip.level,
-    won: result.won,
-    ours: result.attack,
-    theirs: result.defence,
-    lost,
-    goods,
-  });
-  if (UNIT_IDS.every((unit) => trip.army[unit] === 0)) s.expedition = null;
+  const count = (side: "us" | "them"): number => battle.troops.reduce((n, t) => n + (t.side === side ? t.start : 0), 0);
+  file(s, { at, kind: "lair", level: trip.level, won, ours: count("us"), theirs: count("them"), lost, goods });
+  const way = trip.returns - trip.strikes;
+  Object.assign(trip, { battle: null, fought: true, loot: goods, leaves: at - way, returns: at + way });
 }
 
 /** Any order given to a city worth plundering draws the pirates, unless they are already on their way. */

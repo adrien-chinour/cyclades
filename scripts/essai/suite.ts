@@ -1,4 +1,5 @@
 /** Plays the second half of the game with real gestures: what opens once the city is powerful. Exits 1 on failure. */
+import { attack } from "../../src/game/commands.ts";
 import assert from "node:assert/strict";
 import type {} from "../../src/main.tsx";
 import type { GameState } from "../../src/game/state.ts";
@@ -170,6 +171,53 @@ const rich = (level: number, population: number, extra: Partial<GameState> = {})
   assert.equal((await game()).site, 2, "la deuxième cité survit au rechargement");
   await page.context().close();
   console.log("nouvelle cité : ok");
+}
+
+// A lair, turn by turn: the battle waits, takes orders, survives a reload and brings the booty home.
+{
+  const base = rich(8, 300, { raidAt: 0, army: { hoplite: 40, archer: 30, rider: 0, trireme: 9 } });
+  const sent = attack(base, base.army, Date.now() - 3_600_000);
+  const page = await open(browser, "geste", { game: sent, away: 60_000 });
+  const game = () => page.evaluate(() => window.cyclades.game);
+  const idle = () =>
+    page.waitForFunction(() => {
+      const ui = window.cyclades.battle?.ui;
+      return ui && !ui.busy && (ui.battle.over || ui.battle.side === "us");
+    });
+  assert.ok((await game()).expedition!.battle, "la bataille attend");
+  await page.click(".ashore .act");
+  // Two groups change places before landing.
+  await page.click(".groups li:nth-child(1) button");
+  await page.click(".groups li:nth-child(2) button");
+  await page.click('button:text-is("Débarquer")');
+  const health = async (side: string) =>
+    (await game()).expedition!.battle!.troops.reduce((n, t) => n + (t.side === side ? t.health : 0), 0);
+  const before = await health("them");
+  // Walk, strike or stand guard until someone has been struck.
+  for (let i = 0; i < 40 && (await game()).expedition!.battle && (await health("them")) === before; i++) {
+    if (await page.locator(".orders .act.wide").count()) {
+      await page.locator(".orders .act.wide").first().click();
+      await page.click(".orders .act");
+    } else await page.click(".orders .plain");
+    await idle();
+  }
+  assert.ok((await health("them")) < before, "un ordre a porté");
+  await page.click('.tools button:text-is("Cité")');
+  assert.equal(await page.evaluate(() => window.cyclades.battle), null);
+  const kept = (await game()).expedition!.battle;
+  await page.reload();
+  await page.waitForFunction(() => window.cyclades !== undefined);
+  assert.deepEqual((await game()).expedition!.battle, kept, "la bataille reprend où elle en était");
+  await page.click(".ashore .act");
+  await idle();
+  await page.click('.tools button:text-is("Automatique")');
+  await page.waitForSelector(".outcome", { timeout: 60_000 });
+  await page.click('button:text-is("Rentrer au port")');
+  const after = await game();
+  assert.equal(after.lair, 2);
+  assert.ok(after.expedition!.fought && after.expedition!.loot.gold! > 0);
+  await page.context().close();
+  console.log("bataille : ok");
 }
 
 await finish(browser);

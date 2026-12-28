@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { setOut } from "../game/commands.ts";
 import { GOALS } from "../game/goals.ts";
+import { advance } from "../game/advance.ts";
 import { newGame, type GameState } from "../game/state.ts";
 import { load, newer, save, SAVE_KEY, SAVE_VERSION } from "./save.ts";
 
@@ -101,6 +102,27 @@ describe("la sauvegarde", () => {
     old.levels = { ...old.levels, palace: 8 };
     const { state } = load(memory({ [SAVE_KEY]: JSON.stringify({ v: 6, savedAt: 1000, state: old }) }), 1000);
     expect(state).toMatchObject({ visitor: null, nextVisit: 1000 + 20 * 60_000 });
+  });
+
+  it("donne des cavaliers et une bataille à une expédition partie avant eux", () => {
+    const store = memory();
+    const { rider: _, ...army } = newGame(0).army;
+    const trip = {
+      army: { ...army, hoplite: 9, trireme: 2 },
+      level: 3,
+      leaves: 0,
+      strikes: 3e5,
+      returns: 6e5,
+      fought: false,
+      loot: {},
+    };
+    const report = { at: 1, kind: "raid", level: 1, won: true, ours: 9, theirs: 4, lost: army, goods: {} };
+    const state = { ...newGame(0), army: { ...army, hoplite: 4 }, expedition: trip, reports: [report] };
+    store.setItem(SAVE_KEY, JSON.stringify({ v: 9, savedAt: 0, state }));
+    const { state: read } = load(store, 10);
+    expect(read.army).toEqual({ hoplite: 4, archer: 0, rider: 0, trireme: 0 });
+    expect(read.reports[0].lost.rider).toBe(0);
+    expect(advance(read, 1e9).expedition!.battle!.troops.length).toBeGreaterThan(2);
   });
 
   it("relit une deuxième cité", () => {
