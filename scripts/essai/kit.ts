@@ -9,6 +9,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import type { BuildingKind } from "../../src/data/city.ts";
+import { ageAt } from "../../src/data/ages.ts";
 import { newGame, type GameState } from "../../src/game/state.ts";
 import { SAVE_KEY, SAVE_VERSION } from "../../src/save/save.ts";
 
@@ -53,6 +54,7 @@ export function cityAt(level: number, population: number, extra: Partial<GameSta
     },
     research: { economy: 2, city: 1, knowledge: 1, sea: 1, war: 1 },
     goals: 11,
+    age: ageAt(level),
     workers: { wood: Math.round(population * 0.3), wine, science: Math.min(5 * level, Math.round(population * 0.1)) },
     ...extra,
   };

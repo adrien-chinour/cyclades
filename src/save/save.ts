@@ -4,7 +4,7 @@ import { NEW_GOALS, WAR_GOALS } from "../game/goals.ts";
 import { shift } from "../game/advance.ts";
 
 export const SAVE_KEY = "cyclades.save";
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type Doc = { v: number; savedAt: number; state: unknown };
@@ -65,6 +65,7 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     };
   },
   3: adding(3, "odyssey", "odysseys", "relics", "shown"),
+  4: adding(4, "age", "god", "godAge"),
 };
 
 export interface Loaded {
@@ -75,9 +76,11 @@ export interface Loaded {
 
 /** Same shape as a new game, with finite numbers everywhere: enough to never start on a broken state. */
 function looksRight(value: unknown, model: unknown): boolean {
+  // Empty at the start: an object or a name later on.
+  if (model === null) return value === null || typeof value === "object" || typeof value === "string";
   if (Array.isArray(model)) return Array.isArray(value);
   if (typeof model === "number") return typeof value === "number" && Number.isFinite(value);
-  if (typeof model !== "object" || model === null) return typeof value === typeof model;
+  if (typeof model !== "object") return typeof value === typeof model;
   if (typeof value !== "object" || value === null) return false;
   return Object.entries(model).every(([key, m]) => looksRight((value as Record<string, unknown>)[key], m));
 }

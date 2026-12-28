@@ -38,7 +38,10 @@ const total = (record: Record<string, number>): number => Object.values(record).
 export const WAR_GOALS = { at: 15, count: 5 };
 
 /** Objectives inserted since, in order: the save version that brought them, and where. */
-export const NEW_GOALS = [{ v: 4, at: 23, count: 1 }] as const;
+export const NEW_GOALS = [
+  { v: 4, at: 23, count: 1 },
+  { v: 5, at: 13, count: 1 },
+] as const;
 
 /** One objective at a time: the first ones teach the game, the last ones give it a direction. */
 export const GOALS: readonly Goal[] = [
@@ -83,6 +86,14 @@ export const GOALS: readonly Goal[] = [
   },
   level("harbor", 2, "Naxos et son marbre deviennent accessibles.", { marble: 40 }),
   level("palace", 5, "Il faut du marbre, à chercher à Naxos.", { gold: 200, crystal: 20 }),
+  {
+    text: "Choisir un dieu protecteur",
+    hint: "Construis le temple, puis choisis qui la cité honore.",
+    now: (s) => (s.god ? 1 : 0),
+    target: 1,
+    reward: { marble: 40, wine: 200 },
+    where: "temple",
+  },
   level("temple", 3, "Le temple rend heureux sans dépenser de vin.", { wine: 300, sulphur: 30 }),
   {
     text: "Terminer 10 voyages",

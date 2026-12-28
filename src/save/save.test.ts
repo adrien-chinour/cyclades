@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
+import { setOut } from "../game/commands.ts";
 import { GOALS } from "../game/goals.ts";
-import { newGame } from "../game/state.ts";
+import { newGame, type GameState } from "../game/state.ts";
 import { load, newer, save, SAVE_KEY, SAVE_VERSION } from "./save.ts";
 
 function memory(initial: Record<string, string> = {}) {
@@ -18,6 +19,17 @@ describe("la sauvegarde", () => {
     const store = memory();
     const state = { ...newGame(1000), population: 33 };
     expect(save(store, state, 5000)).toBe(true);
+    expect(load(store, 9000)).toEqual({ state, savedAt: 5000 });
+  });
+
+  it("relit une cité dont tous les champs facultatifs sont remplis", () => {
+    const store = memory();
+    let state: GameState = { ...newGame(1000), god: "hermes", relics: ["oar"], shown: ["oar"] };
+    state.levels = { ...state.levels, palace: 10, harbor: 8 };
+    state.stocks = { ...state.stocks, wine: 90_000, gold: 90_000 };
+    state = setOut(state, 1000);
+    expect(state.odyssey).not.toBeNull();
+    save(store, state, 5000);
     expect(load(store, 9000)).toEqual({ state, savedAt: 5000 });
   });
 
@@ -49,12 +61,12 @@ describe("la sauvegarde", () => {
     ])
       delete s[key];
     const store = memory({ [SAVE_KEY]: JSON.stringify({ v: 2, savedAt: 1, state: { ...s, research } }) });
-    expect(load(store, 1).state).toEqual({ ...newGame(0), goals: 21 });
+    expect(load(store, 1).state).toEqual({ ...newGame(0), goals: 22 });
   });
 
   it("reprend une cité d’avant les odyssées, sans lui faire sauter d’objectif", () => {
-    const { odyssey, odysseys, relics, shown, ...old } = newGame(0);
-    expect([odyssey, odysseys, relics, shown]).toHaveLength(4);
+    const old = newGame(0) as Partial<GameState>;
+    for (const key of ["odyssey", "odysseys", "relics", "shown", "age", "god", "godAge"] as const) delete old[key];
     const read = (goals: number) =>
       load(memory({ [SAVE_KEY]: JSON.stringify({ v: 3, savedAt: 1, state: { ...old, goals } }) }), 1).state;
     expect(read(5)).toEqual({ ...newGame(0), goals: 5 });

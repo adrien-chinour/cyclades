@@ -92,8 +92,23 @@ prix et durée des chantiers, places dans la file, vitesse, cale et nombre de na
 
 ## Objectifs
 
-Vingt-huit objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
+Vingt-neuf objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
 une direction jusqu'au palais 15. Chacun donne une récompense à récupérer.
+
+## Âges et dieu protecteur
+
+Chiffres et textes : `src/data/ages.ts`.
+
+| Âge | Palais | S'ouvrent |
+|---|---|---|
+| Village | 1 à 4 | la cité, la recherche, le commerce, les colonies |
+| Cité | 5 à 9 | le dieu protecteur, les raids |
+| Puissance | 10 à 14 | les odyssées |
+| Légende | 15 | |
+
+- Chaque nouvel âge s'annonce une fois.
+- Le temple honore un dieu parmi six, avec un avantage et une contrepartie. Le choix tient jusqu'au prochain âge : trois
+  choix au plus dans la vie d'une cité. Sa statue se dresse près du temple.
 
 ## Odyssées et reliques
 

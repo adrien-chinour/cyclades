@@ -13,6 +13,7 @@ import {
   deal,
   drill,
   fleet,
+  honour,
   learn,
   maxWorkers,
   offer,
@@ -25,10 +26,13 @@ import {
   train,
 } from "./commands.ts";
 import { economy, stockAt } from "./economy.ts";
-import { GOALS, WAR_GOALS } from "./goals.ts";
+import { GOALS } from "./goals.ts";
 import { UNIT_IDS } from "../data/war.ts";
 import { newGame, type GameState } from "./state.ts";
 import { assaultForecast } from "./war.ts";
+
+/** The army waits for the objective before the barracks. */
+const WAR_FROM = GOALS.findIndex((g) => g.where === "barracks") - 1;
 
 const ORDER: BuildingKind[] = [
   "sawmill",
@@ -132,11 +136,12 @@ export function play(every: number, total: number): Run {
       s = claim(s, now);
       if (s.goals > before) goals.push([GOALS[before].text, now]);
     }
+    if (!s.god) s = honour(s, "demeter", now);
     s = staff(conquer(s, now), now);
     for (const branch of BRANCH_IDS.toSorted((a, b) => s.research[a] - s.research[b])) s = learn(s, branch, now);
     for (let i = 0; i < 6; i++) {
       // The army waits for the objectives to speak of it.
-      const next = ORDER.filter((k) => s.goals >= WAR_GOALS.at || (k !== "barracks" && k !== "shipyard"))
+      const next = ORDER.filter((k) => s.goals >= WAR_FROM || (k !== "barracks" && k !== "shipyard"))
         .map((kind) => ({ kind, ...offer(s, kind, now) }))
         .filter((o) => o.refusal === null)
         .toSorted((a, b) => a.level - b.level)[0];

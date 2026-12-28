@@ -3,6 +3,7 @@ import { BUILDINGS, SLOTS, type BuildingKind, type Slot } from "./data/city.ts";
 import { ISLAND_IDS, ISLANDS } from "./data/archipelago.ts";
 import { RESOURCES, tierOf } from "./data/balance.ts";
 import { BRANCHES } from "./data/research.ts";
+import { ageAt, GODS } from "./data/ages.ts";
 import { RELICS, STOPS } from "./data/odyssey.ts";
 import { advance } from "./game/advance.ts";
 import { UNITS } from "./data/war.ts";
@@ -13,6 +14,8 @@ import {
   cancel,
   claim,
   exhibit,
+  greetAge,
+  honour,
   learn,
   sail,
   setOut,
@@ -159,6 +162,7 @@ function refresh(): void {
   plaques.refresh(game, now, shown?.id ?? null);
   view.setRaid(game.raidAt);
   view.setRelics(game.shown);
+  view.setPatron(game.god);
   view.setColonies(ISLAND_IDS.filter((id) => game.colonies[id].level > 0));
   names.refresh(game, hoveredPlace ?? state.island);
   view.highlightIsland(hoveredPlace ?? state.island);
@@ -300,6 +304,18 @@ const actions: UiActions = {
     // The whole map, to see the ships leave.
     chooseIsland(null);
   },
+  honour(god) {
+    act((game, now) => honour(game, god, now));
+    if (state.game.god !== god) return;
+    view.celebrate("temple");
+    play("done");
+    tell(`${GODS[god].name} protège la cité`);
+  },
+  greetAge() {
+    act(greetAge);
+    view.celebrate("palace");
+    play("done");
+  },
   setOut() {
     act(setOut);
     if (!state.game.odyssey) return;
@@ -414,6 +430,7 @@ canvas.addEventListener("pointerleave", () => {
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (state.absence) actions.closeAbsence();
+  else if (ageAt(state.game.levels.palace) > state.game.age) actions.greetAge();
   else if (state.screen === "archipelago" && state.island) chooseIsland(null);
   else if (state.screen !== "city") go("city");
   else choose(null);

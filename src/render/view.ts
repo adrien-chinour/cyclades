@@ -4,6 +4,7 @@ import { clamp } from "../core/math.ts";
 import { heightAt } from "../data/relief.ts";
 import type { IslandId } from "../data/archipelago.ts";
 import { ArchipelagoView, type Place, type Route } from "./archipelago.ts";
+import type { GodId } from "../data/ages.ts";
 import type { RelicId } from "../data/odyssey.ts";
 import { SLOTS, type BuildingKind, type Slot, type Tier } from "../data/city.ts";
 import { buildBuilding, buildScaffold, house } from "./buildings.ts";
@@ -14,6 +15,7 @@ import { buildNature } from "./nature.ts";
 import { buildFarIslands, buildSea, type Sea } from "./sea.ts";
 import { houseSpots, type Ground, type Spot } from "./settle.ts";
 import { Petals } from "./petals.ts";
+import { drawGod } from "./gods.ts";
 import { RELIC_MODELS } from "./relics.ts";
 import { Puffs, type Source } from "./puffs.ts";
 import { wind } from "./wind.ts";
@@ -50,6 +52,7 @@ export class CityView {
   private readonly petals = new Petals();
   private readonly puffs = new Puffs();
   private airs = "";
+  private patron: { id: GodId; root: THREE.Group } | null = null;
   private relics: { key: string; root: THREE.Group } | null = null;
   private readonly canvas: HTMLCanvasElement;
   private hour: Hour = "matin";
@@ -263,6 +266,27 @@ export class CityView {
     for (const spot of this.spots.slice(0, houses).filter((_, i) => i % 5 === 1))
       sources.push({ x: spot.x, y: spot.y + 1.7, z: spot.z, kind: "smoke" });
     this.puffs.set(sources);
+  }
+
+  /** Statue of the god of the city, beside the temple. */
+  setPatron(id: GodId | null): void {
+    if ((this.patron?.id ?? null) === id) return;
+    if (this.patron) this.drop(this.patron.root);
+    this.patron = null;
+    if (!id) return;
+    const slot = SLOTS.find((s) => s.kind === "temple")!;
+    const m = new Model(91);
+    m.group({ at: [4.7, 0, 3.4], rot: [0, -0.2, 0] }, () => {
+      m.box(2, 0.3, 2, C.marble);
+      m.box(1.5, 0.8, 1.5, C.limeShade, [0, 0.3, 0]);
+      m.group({ at: [0, 1.1, 0], scale: [1.25, 1.25, 1.25] }, () => drawGod(m, id));
+    });
+    const root = m.build();
+    root.position.set(slot.x, slot.y, slot.z);
+    root.rotation.y = slot.turn;
+    this.scene.add(root);
+    this.patron = { id, root };
+    this.rising.set(root, 0);
   }
 
   /** The relics on show, on pedestals along the front of the square. */

@@ -112,6 +112,9 @@ await page.addInitScript(() => {
 });
 await page.reload();
 await page.waitForFunction(() => window.cyclades?.game.levels.barracks === 3);
+// Palace 5 opens the second age, announced once.
+await page.click(".age .main");
+assert.equal((await game()).age, 2);
 await page.click('.dock button:has-text("Archipel")');
 await page.evaluate(() => window.cyclades.view.settle());
 await page.click('.island-name:text-is("Syros")');
