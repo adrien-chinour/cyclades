@@ -92,8 +92,8 @@ prix et durée des chantiers, places dans la file, vitesse, cale et nombre de na
 
 ## Objectifs
 
-Trente et un objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
-une direction jusqu'au palais 15. Chacun donne une récompense à récupérer.
+Trente-trois objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
+une direction jusqu'au palais 15 et à la merveille. Chacun donne une récompense à récupérer.
 
 ## Âges et dieu protecteur
 
@@ -104,7 +104,7 @@ Chiffres et textes : `src/data/ages.ts`.
 | Village | 1 à 4 | la cité, la recherche, le commerce, les colonies |
 | Cité | 5 à 9 | le dieu protecteur, les visiteurs, les raids |
 | Puissance | 10 à 14 | les odyssées, les bâtiments uniques |
-| Légende | 15 | |
+| Légende | 15 | la merveille |
 
 - Chaque nouvel âge s'annonce une fois.
 - Le temple honore un dieu parmi six, avec un avantage et une contrepartie. Le choix tient jusqu'au prochain âge : trois
@@ -144,6 +144,17 @@ Chiffres : `src/data/odyssey.ts`. À partir du palais 10.
 - Le sort d'un voyage est fixé par son numéro et le cap choisi : fermer la page n'y change rien.
 - Douze reliques. Trois au plus sont exposées sur l'agora ; seules celles-là agissent, et on les change quand on veut.
 - Les bonus de toute origine s'ajoutent, avec un plancher (`src/game/perks.ts`) : rien ne devient gratuit ni immédiat.
+
+## Merveille
+
+Chiffres : `src/data/wonder.ts`. À partir du palais 15, sur le rocher de la baie, visible dès le début de la partie.
+
+- Un colosse en cinq étapes : socle, jambes, torse, tête et bras, couronne et flamme.
+- Chaque étape demande plus que l'entrepôt ne contient. On verse ce qu'on veut, quand on veut ; rien ne se perd. Les
+  travaux commencent quand tout est là, de 4 à 20 heures.
+- Toutes les ressources servent : sans colonies ni navires, le marbre, le soufre et le cristal manquent.
+- Bonheur +4 par étape ; achevé, voyages 15 % plus courts et or +15 %.
+- Mesuré avec le joueur automatique : 4,5 jours à une visite par heure, 7,5 à trois visites par jour.
 
 ## Colonies
 

@@ -18,6 +18,7 @@ import {
   greetAge,
   honour,
   learn,
+  offerWonder,
   raze,
   rubble,
   sail,
@@ -28,6 +29,7 @@ import {
 } from "./game/commands.ts";
 import { GOALS } from "./game/goals.ts";
 import { stockAt } from "./game/economy.ts";
+import { STAGES, WONDER_SLOT } from "./data/wonder.ts";
 import { visitOf } from "./data/visitors.ts";
 import { outcome } from "./game/visitors.ts";
 import { newGame, slotOf, type GameState } from "./game/state.ts";
@@ -93,6 +95,7 @@ function absence(before: GameState, from: number, after: GameState, now: number)
         : before.odyssey?.phase === "out" && after.odyssey?.phase === "stop"
           ? "stop"
           : null,
+    wonder: after.wonder.stage > before.wonder.stage ? after.wonder.stage : 0,
     citizens: after.population - before.population,
     built: (Object.keys(after.levels) as BuildingKind[])
       .filter((k) => after.levels[k] > before.levels[k])
@@ -173,6 +176,7 @@ function refresh(): void {
   view.setRaid(game.raidAt);
   view.setRelics(game.shown);
   view.setPatron(game.god);
+  view.setWonder(game.wonder.stage, game.wonder.ends > 0);
   view.setVisitor(game.visitor !== null, !drawn);
   view.setColonies(ISLAND_IDS.filter((id) => game.colonies[id].level > 0));
   names.refresh(game, hoveredPlace ?? state.island);
@@ -223,6 +227,16 @@ function tick(): boolean {
         play("done");
         tell(`${count} ${(count > 1 ? UNITS[unit].plural : UNITS[unit].name).toLowerCase()} de plus`);
       }
+    const { stage } = state.game.wonder;
+    if (stage > before.wonder.stage) {
+      play("done");
+      view.celebrateWonder();
+      tell(
+        stage === STAGES.length
+          ? "Le Colosse est achevé !"
+          : `Colosse : ${STAGES[stage - 1].name.toLowerCase()}, terminé`,
+      );
+    }
     if (state.game.visitor && !before.visitor) {
       play("done");
       tell("Une voile pourpre entre dans la baie");
@@ -327,6 +341,17 @@ const actions: UiActions = {
     act(greetAge);
     view.celebrate("palace");
     play("done");
+  },
+  offerWonder(goods) {
+    const before = state.game.wonder;
+    act((game, now) => offerWonder(game, goods, now));
+    if (state.game.wonder === before) return;
+    play(state.game.wonder.ends ? "done" : "build");
+    fly(portraits, goods, view.anchor(WONDER_SLOT, 2));
+  },
+  selectWonder() {
+    go("city");
+    choose(WONDER_SLOT);
   },
   receive() {
     go("city");

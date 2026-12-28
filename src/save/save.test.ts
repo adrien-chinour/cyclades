@@ -80,6 +80,7 @@ describe("la sauvegarde", () => {
       "visits",
       "later",
       "renown",
+      "wonder",
     ] as const)
       delete old[key];
     const { palace, sawmill, harbor, ...rest } = newGame(0).levels;

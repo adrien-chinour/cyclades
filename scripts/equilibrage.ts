@@ -11,9 +11,10 @@ const span = (ms: number): string => {
 
 for (const minutes of (process.argv.slice(2).length ? process.argv.slice(2) : ["1", "60", "480"]).map(Number)) {
   console.log(`\nUne visite toutes les ${minutes} min`);
-  const { palace, goals, state, idle } = play(minutes, 14 * 24 * 60);
+  const { palace, goals, wonder, state, idle } = play(minutes, 14 * 24 * 60);
   for (const [level, at] of palace) if (level % 2 === 0 || level === 15) console.log(`  palais ${level} : ${span(at)}`);
   for (const [text, at] of goals) console.log(`  objectif ${span(at)} : ${text}`);
+  if (wonder.length) console.log(`  étapes du Colosse : ${wonder.map(span).join(", ")}`);
   console.log(`  chantier à l'arrêt : ${Math.round(idle * 100)} % du temps`);
   console.log(
     `  fin : ${state.population} habitants, découvertes ${JSON.stringify(state.research)}, voyages ${JSON.stringify(state.trips)}, niveaux ${JSON.stringify(state.levels)}`,

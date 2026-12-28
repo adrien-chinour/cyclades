@@ -114,4 +114,34 @@ const rich = (level: number, population: number, extra: Partial<GameState> = {})
   console.log("visiteurs : ok");
 }
 
+// The wonder: goods are brought in parts, the work begins with the last ones and ends while the game is closed.
+{
+  const wealthy = rich(15, 900);
+  for (const r of Object.keys(wealthy.stocks) as (keyof GameState["stocks"])[]) wealthy.stocks[r] = 600_000;
+  const page = await open(browser, "geste", { game: wealthy });
+  const game = () => page.evaluate(() => window.cyclades.game);
+  await page.evaluate(() => window.cyclades.select("wonder"));
+  await page.click('.wonder button:text-is("Un quart")');
+  await page.click('.wonder button[aria-label*="marbre"]');
+  assert.ok((await game()).wonder.given.marble! > 140_000);
+  await page.click('.wonder button:text-is("Tout")');
+  await page.click('.wonder button:text-is("Verser au chantier")');
+  assert.ok((await game()).wonder.ends > 0);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("colosse")) return;
+    sessionStorage.setItem("colosse", "1");
+    const doc = JSON.parse(localStorage.getItem("cyclades.save")!);
+    doc.savedAt -= 5 * 3_600_000;
+    doc.state.at -= 5 * 3_600_000;
+    doc.state.wonder.ends -= 5 * 3_600_000;
+    localStorage.setItem("cyclades.save", JSON.stringify(doc));
+  });
+  await page.reload();
+  await page.waitForSelector(".welcome");
+  assert.match((await page.textContent(".welcome"))!, /Le Colosse a grandi : le socle/);
+  assert.equal((await game()).wonder.stage, 1);
+  await page.context().close();
+  console.log("merveille : ok");
+}
+
 await finish(browser);

@@ -37,7 +37,10 @@ export const AGES: readonly Age[] = [
     name: "Âge de la Légende",
     palace: 15,
     text: "Il ne reste rien à prouver. Il reste à laisser une trace.",
-    opens: ["Tu peux changer de dieu protecteur une dernière fois."],
+    opens: [
+      "Une merveille peut s’élever sur le rocher de la baie, en cinq étapes.",
+      "Tu peux changer de dieu protecteur une dernière fois.",
+    ],
   },
 ];
 

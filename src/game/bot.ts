@@ -24,12 +24,14 @@ import {
   shipsOut,
   steerOdyssey,
   train,
+  offerWonder,
   answer,
 } from "./commands.ts";
 import { economy, stockAt } from "./economy.ts";
 import { GOALS } from "./goals.ts";
 import { UNIT_IDS } from "../data/war.ts";
 import { newGame, type GameState } from "./state.ts";
+import { gift } from "./wonder.ts";
 import { assaultForecast } from "./war.ts";
 
 /** The army waits for the objective before the barracks. */
@@ -114,6 +116,8 @@ export interface Run {
   palace: [number, number][];
   /** Objectives with the time they were rewarded. */
   goals: [string, number][];
+  /** When each stage of the wonder was finished. */
+  wonder: number[];
   /** Share of the visits that found no site at work, until the palace is finished. */
   idle: number;
 }
@@ -123,6 +127,7 @@ export function play(every: number, total: number): Run {
   let s = newGame(0);
   const palace: [number, number][] = [];
   const goals: [string, number][] = [];
+  const wonder: number[] = [];
   let idle = 0;
   let visits = 0;
   for (let t = 0; t <= total; t += every) {
@@ -154,6 +159,8 @@ export function play(every: number, total: number): Run {
       s = build(s, next.kind, now);
     }
     s = trade(explore(s, now), now);
+    if (s.queue.length || s.levels.warehouse === MAX_LEVEL) s = offerWonder(s, gift(s, 0.8, now), now);
+    if (s.wonder.stage > wonder.length) wonder.push(now);
   }
-  return { state: s, palace, goals, idle: idle / Math.max(1, visits) };
+  return { state: s, palace, goals, wonder, idle: idle / Math.max(1, visits) };
 }

@@ -330,7 +330,7 @@ describe("les objectifs", () => {
   });
 
   it("sont tous atteints par un joueur assidu", () => {
-    expect(play(5, 6 * 24 * 60).state.goals).toBe(GOALS.length);
+    expect(play(10, 10 * 24 * 60).state.goals).toBe(GOALS.length);
   });
 });
 

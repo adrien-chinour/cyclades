@@ -1211,6 +1211,56 @@ h3 small {
   box-shadow: inset 0 0 0 2px var(--clay);
 }
 
+/* The wonder */
+.wonder figure {
+  height: 220px;
+}
+.needs {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.needs li {
+  display: grid;
+  grid-template-columns: 32px 1fr 86px;
+  align-items: center;
+  gap: 10px;
+}
+.needs .token {
+  width: 32px;
+  height: 32px;
+}
+.needs .gauge {
+  margin: 0;
+  padding-bottom: 6px;
+  font-size: 14px;
+}
+.needs .plain {
+  padding: 5px 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.needs .full {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--clay-ink);
+}
+.shares {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.shares .plain {
+  padding: 6px;
+  text-align: center;
+  font-size: 14px;
+}
+.shares [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--clay);
+}
+
 /* Visitors */
 .caller {
   padding: 8px 12px;
@@ -1596,7 +1646,8 @@ h3 small {
     width: auto;
     max-height: 54%;
   }
-  figure {
+  figure,
+  .wonder figure {
     height: 96px;
   }
   .body {
