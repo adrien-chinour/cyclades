@@ -33,7 +33,7 @@ function boulder(color: number): THREE.BufferGeometry {
   return plant([[new THREE.DodecahedronGeometry(0.55), color, [0, 0, 0], [1.35, 0.7, 1]]]);
 }
 
-const PLANTS = {
+export const PLANTS = {
   cypress: plant([
     [trunk(0.1, 0.4), C.woodDark, [0, 0.2, 0]],
     [cone(0.36, 1.5, 7), C.leafDark, [0, 1, 0]],

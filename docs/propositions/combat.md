@@ -2,6 +2,10 @@
 
 Statut : à discuter. Rien n'est développé. Les chiffres proposés sont des points de départ, à régler au bot.
 
+> **Démo jouable** : une variante au tour par tour, sur un plateau à cases, est à l'essai dans `/combat.html` (serveur de
+> développement seulement). Si elle est retenue, elle remplace les ordres de bataille (point 2) et la scène 3D (point 3).
+> Le jeu ouvert et l'absence restent d'accord, car la bataille attend les ordres du joueur.
+
 ## Ce qui ne va pas aujourd'hui
 
 Mesuré avec le joueur simulé (`src/game/bot.ts`), règles de `src/data/war.ts` :
