@@ -29,6 +29,22 @@
 .troop.them {
   background: #9c2730;
 }
+button.troop {
+  pointer-events: auto;
+  cursor: pointer;
+}
+/* Can be struck now. */
+.troop.prey {
+  outline: 3px solid #ffd166;
+}
+.card .next {
+  margin: 10px 0 8px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.card .wide + .wide {
+  margin-top: 6px;
+}
 .troop.done {
   background: #56616c;
 }

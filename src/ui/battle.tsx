@@ -1,5 +1,15 @@
 import { COVER, FIELDS, GROUPS, KIND_IDS, KINDS, LAST_TURN, matchupText, type Kind } from "../data/tactics.ts";
-import { fallen, fieldOf, forecast, present, soldiers, type Battle, type Strike, type Troop } from "../game/tactics.ts";
+import {
+  bestStrike,
+  fallen,
+  fieldOf,
+  forecast,
+  present,
+  soldiers,
+  type Battle,
+  type Strike,
+  type Troop,
+} from "../game/tactics.ts";
 import { Title } from "./parts.tsx";
 
 /** Cards of the turn-based battle. */
@@ -11,6 +21,8 @@ export interface BattleUi {
   /** Group being ordered about, or looked at. */
   chosen: number | null;
   aim: Strike | null;
+  /** Foe the player pointed at, out of reach. */
+  far: number | null;
   /** The last walk can be taken back. */
   undo: Battle | null;
   busy: boolean;
@@ -22,6 +34,10 @@ export interface BattleActions {
   pickField: (index: number) => void;
   turnGroup: (slot: number) => void;
   start: () => void;
+  aimAt: (foe: number) => void;
+  /** Walks towards the foe out of reach. */
+  approach: () => void;
+  tapTroop: (id: number) => void;
   strike: () => void;
   dropAim: () => void;
   guard: () => void;
@@ -48,19 +64,32 @@ export function Glyph({ kind }: { kind: Kind }) {
 
 const many = (n: number, kind: Kind): string => `${n} ${(n > 1 ? KINDS[kind].plural : KINDS[kind].name).toLowerCase()}`;
 
-export function Labels({ battle, counts }: { battle: Battle; counts: ReadonlyMap<number, number> }) {
+export function Labels({
+  battle,
+  counts,
+  prey,
+  tap,
+}: {
+  battle: Battle;
+  counts: ReadonlyMap<number, number>;
+  /** Foes the chosen group can strike. */
+  prey: ReadonlySet<number>;
+  tap: (id: number) => void;
+}) {
   return (
     <>
       {battle.troops.map((t) => (
-        <span
+        <button
+          type="button"
           key={t.id}
+          onClick={() => tap(t.id)}
           data-id={t.id}
-          class={`troop ${t.side} ${t.done && battle.side === t.side && t.side === "us" ? "done" : ""}`}
+          class={`troop ${t.side} ${t.done && battle.side === t.side && t.side === "us" ? "done" : ""} ${prey.has(t.id) ? "prey" : ""}`}
         >
           <Glyph kind={t.kind} />
           {counts.get(t.id) ?? 0}
           {t.guard && <i title="En garde">◆</i>}
-        </span>
+        </button>
       ))}
     </>
   );
@@ -148,6 +177,20 @@ function Card({ ui, troop, actions }: { ui: BattleUi; troop: Troop; actions: Bat
   const info = KINDS[troop.kind];
   const ours = troop.side === "us";
   const high = fieldOf(ui.battle).hills.includes(troop.at);
+  const targets = present(ui.battle, "them").flatMap((foe) => {
+    const s = ours ? bestStrike(ui.battle, troop, foe.id) : null;
+    if (!s) return [];
+    return {
+      foe,
+      killed: forecast(ui.battle, troop, foe, s.from, s.path.length > 1 ? s.path.length - 1 : troop.steps).killed,
+    };
+  });
+  targets.sort((x, y) => y.killed - x.killed);
+  const advice = targets.length
+    ? "Touche un ennemi en rouge pour l’attaquer."
+    : troop.walked
+      ? "Personne à portée d’ici."
+      : "Personne à portée. Touche une case bleue pour avancer.";
   return (
     <section class={`card orders box ${troop.side}`} aria-label={info.plural}>
       <h2>
@@ -160,21 +203,41 @@ function Card({ ui, troop, actions }: { ui: BattleUi; troop: Troop; actions: Bat
           ` Sur la colline : ${Math.round((1 - COVER) * 100)} % de dégâts en moins${troop.kind === "archer" ? ", portée 4" : ""}.`}
       </p>
       {ours && !troop.done && (
-        <div class="row">
-          <button
-            type="button"
-            class="plain"
-            onClick={actions.guard}
-            title="30 % de dégâts en moins jusqu’au prochain tour"
-          >
-            Se mettre en garde
-          </button>
-          {ui.undo && (
-            <button type="button" class="plain" onClick={actions.undo}>
-              Revenir
+        <>
+          {ui.far !== null && targets.length === 0 && !troop.walked && (
+            <button type="button" class="act wide" onClick={actions.approach}>
+              Trop loin : s’approcher
             </button>
           )}
-        </div>
+          <p class="next">{advice}</p>
+          {targets.slice(0, 1).map(({ foe, killed }) => (
+            <button key={foe.id} type="button" class="act wide" onClick={() => actions.aimAt(foe.id)}>
+              Attaquer les {many(soldiers(foe), foe.kind)} · −{killed}
+            </button>
+          ))}
+          <div class="row">
+            {troop.walked && !targets.length && (
+              <button type="button" class="act" onClick={actions.guard}>
+                Groupe suivant
+              </button>
+            )}
+            {(!troop.walked || targets.length > 0) && (
+              <button
+                type="button"
+                class="plain"
+                onClick={actions.guard}
+                title="30 % de dégâts en moins jusqu’au prochain tour"
+              >
+                Rester en garde
+              </button>
+            )}
+            {ui.undo && (
+              <button type="button" class="plain" onClick={actions.undo}>
+                Revenir
+              </button>
+            )}
+          </div>
+        </>
       )}
       {ours && troop.done && <p class="hint">A fini son tour.</p>}
     </section>
@@ -208,9 +271,7 @@ function Fight({ ui, actions }: { ui: BattleUi; actions: BattleActions }) {
         {idle && troop && !ui.aim && <Card ui={ui} troop={troop} actions={actions} />}
         {idle && !troop && (
           <p class="card tip box">
-            {waiting
-              ? "Choisis un de tes groupes, puis une case bleue ou un ennemi en rouge."
-              : "Tous tes groupes ont joué."}
+            {waiting ? "Touche un de tes groupes, en bleu, pour lui donner un ordre." : "Tous tes groupes ont joué."}
           </p>
         )}
         {idle && (

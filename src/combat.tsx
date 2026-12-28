@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { FIELDS, KIND_IDS, type Kind } from "./data/tactics.ts";
+import { distance, FIELDS, KIND_IDS, type Kind } from "./data/tactics.ts";
 import {
   autoPlay,
   autoStep,
@@ -36,6 +36,7 @@ const ui: BattleUi = {
   battle: newBattle(0, []),
   chosen: null,
   aim: null,
+  far: null,
   undo: null,
   busy: false,
   auto: false,
@@ -74,21 +75,38 @@ function marks(): Map<number, Mark> {
     return out.set(troop.at, "chosen");
   }
   for (const c of reach(battle, troop).keys()) out.set(c, "walk");
-  for (const s of strikes(battle, troop)) out.set(battle.troops.find((t) => t.id === s.target)!.at, "strike");
+  // Once a target is chosen, only that one stays lit.
+  for (const s of strikes(battle, troop).filter((o) => !ui.aim || o.target === ui.aim.target))
+    out.set(battle.troops.find((t) => t.id === s.target)!.at, "strike");
   out.set(troop.at, "chosen");
   if (ui.aim) out.set(ui.aim.from, "from");
   return out;
 }
 
 function draw(): void {
-  view.mark(marks());
+  const shown = marks();
+  view.mark(shown);
+  const prey = new Set(
+    present(ui.battle, "them")
+      .filter((t) => shown.get(t.at) === "strike")
+      .map((t) => t.id),
+  );
   render(<BattleApp ui={ui} actions={actions} />, root);
-  render(<Labels battle={ui.battle} counts={counts} />, labels);
+  render(<Labels battle={ui.battle} counts={counts} prey={prey} tap={actions.tapTroop} />, labels);
 }
 
 function prepare(): void {
   round++;
-  Object.assign(ui, { phase: "prepare", chosen: null, aim: null, undo: null, busy: false, auto: false, machine: null });
+  Object.assign(ui, {
+    phase: "prepare",
+    chosen: null,
+    aim: null,
+    far: null,
+    undo: null,
+    busy: false,
+    auto: false,
+    machine: null,
+  });
   ui.battle = newBattle(ui.battle.field, ui.army);
   recount();
   view.show(ui.battle);
@@ -137,18 +155,23 @@ async function live({ battle, happened }: Result): Promise<boolean> {
   return true;
 }
 
+/** Group to order next: one that can strike, if there is any. */
+function nextGroup(): number | null {
+  const waiting = present(ui.battle, "us").filter((t) => !t.done);
+  return (waiting.find((t) => strikes(ui.battle, t).length) ?? waiting[0])?.id ?? null;
+}
+
 /** An order from the player, then the pirates if everyone has played. */
 async function order(result: Result): Promise<void> {
   if (result.battle === ui.battle) return;
   const walked = result.happened.every((h) => h.type === "walk");
   ui.undo = walked ? ui.battle : null;
-  ui.aim = null;
+  ui.aim = ui.far = null;
   if (!(await live(result))) return;
   if (ui.auto) return machine();
   if (!walked) {
-    const next = present(ui.battle, "us").find((t) => !t.done);
-    ui.chosen = next?.id ?? null;
-    if (!next) return finishTurn();
+    ui.chosen = nextGroup();
+    if (ui.chosen === null) return finishTurn();
   }
   draw();
 }
@@ -162,7 +185,7 @@ async function finishTurn(): Promise<void> {
 /** The machine plays while it is its turn: the pirates, or everyone in automatic mode. */
 async function machine(): Promise<void> {
   while (!ui.battle.over && (ui.battle.side === "them" || ui.auto)) if (!(await live(autoStep(ui.battle)))) return;
-  if (!ui.battle.over) ui.chosen = present(ui.battle, "us")[0]?.id ?? null;
+  if (!ui.battle.over) ui.chosen = nextGroup();
   draw();
 }
 
@@ -180,10 +203,25 @@ const actions: BattleActions = {
   start() {
     play("build");
     ui.phase = "fight";
-    ui.chosen = 0;
+    ui.chosen = nextGroup();
     store();
     draw();
   },
+  aimAt(foe) {
+    const troop = ui.battle.troops.find((t) => t.id === ui.chosen);
+    ui.aim = troop ? bestStrike(ui.battle, troop, foe) : null;
+    play("tap");
+    draw();
+  },
+  approach() {
+    const troop = ui.battle.troops.find((t) => t.id === ui.chosen);
+    const foe = ui.battle.troops.find((t) => t.id === ui.far);
+    if (!troop || !foe) return;
+    const cells = [...reach(ui.battle, troop).keys()];
+    const to = cells.reduce((x, y) => (distance(y, foe.at) < distance(x, foe.at) ? y : x));
+    void order(walk(ui.battle, troop.id, to));
+  },
+  tapTroop: (id) => tap(ui.battle.troops.find((t) => t.id === id)?.at ?? null),
   strike: () => void (ui.aim && ui.chosen !== null && order(strike(ui.battle, ui.chosen, ui.aim))),
   dropAim() {
     ui.aim = null;
@@ -226,10 +264,17 @@ function tap(c: number | null): void {
       play("tap");
       return draw();
     }
+    // Out of reach: the group stays chosen and is offered to come closer.
+    if (!troop.done) {
+      ui.aim = null;
+      ui.far = there.id;
+      play("tap");
+      return draw();
+    }
   }
   if (!there && c !== null && troop && reach(battle, troop).has(c)) return void order(walk(battle, troop.id, c));
   if (there?.id !== ui.chosen) ui.undo = null;
-  ui.aim = null;
+  ui.aim = ui.far = null;
   ui.chosen = there?.id ?? null;
   play("tap");
   draw();
