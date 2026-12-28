@@ -61,12 +61,26 @@ describe("la sauvegarde", () => {
     ])
       delete s[key];
     const store = memory({ [SAVE_KEY]: JSON.stringify({ v: 2, savedAt: 1, state: { ...s, research } }) });
-    expect(load(store, 1).state).toEqual({ ...newGame(0), goals: 22 });
+    expect(load(store, 1).state).toEqual({ ...newGame(0), goals: 23 });
   });
 
   it("reprend une cité d’avant les odyssées, sans lui faire sauter d’objectif", () => {
     const old = newGame(0) as Partial<GameState>;
-    for (const key of ["odyssey", "odysseys", "relics", "shown", "age", "god", "godAge", "plots"] as const)
+    for (const key of [
+      "odyssey",
+      "odysseys",
+      "relics",
+      "shown",
+      "age",
+      "god",
+      "godAge",
+      "plots",
+      "visitor",
+      "nextVisit",
+      "visits",
+      "later",
+      "renown",
+    ] as const)
       delete old[key];
     const { palace, sawmill, harbor, ...rest } = newGame(0).levels;
     expect(Object.values(rest).every((l) => l === 0)).toBe(true);
@@ -76,6 +90,14 @@ describe("la sauvegarde", () => {
     expect(read(5)).toEqual({ ...newGame(0), goals: 5 });
     expect(GOALS[read(23).goals].text).toBe("Rapporter une relique");
     expect(GOALS[read(24).goals].text).toBe("Prendre 8 repaires de pirates");
+  });
+
+  it("promet un visiteur à une cité déjà connue en mer", () => {
+    const { visitor, nextVisit, visits, later, renown, ...old } = newGame(1000);
+    expect([visitor, nextVisit, visits, later, renown]).toHaveLength(5);
+    old.levels = { ...old.levels, palace: 8 };
+    const { state } = load(memory({ [SAVE_KEY]: JSON.stringify({ v: 6, savedAt: 1000, state: old }) }), 1000);
+    expect(state).toMatchObject({ visitor: null, nextVisit: 1000 + 20 * 60_000 });
   });
 
   it("commence une partie quand il n’y en a pas", () => {

@@ -4,6 +4,7 @@ import { SLOTS, type BuildingKind, type PlotId, type Slot, type UniqueKind } fro
 import type { GodId } from "../data/ages.ts";
 import type { Branch } from "../data/research.ts";
 import type { Heading, RelicId } from "../data/odyssey.ts";
+import type { SequelId, VisitId } from "../data/visitors.ts";
 import { NO_ARMY, type Army, type Unit } from "../data/war.ts";
 
 export interface Site {
@@ -144,6 +145,16 @@ export interface GameState {
   godAge: number;
   /** What stands on each free plot, or is about to. */
   plots: Record<PlotId, UniqueKind | null>;
+  /** Who waits in the bay for an answer. */
+  visitor: VisitId | null;
+  /** When the next one comes, or 0. */
+  nextVisit: number;
+  /** Visitors received so far: who comes next. */
+  visits: number;
+  /** What past answers will bring. */
+  later: { id: SequelId; at: number }[];
+  /** What the sea thinks of the city. */
+  renown: number;
 }
 
 /** Building of a slot: its own, or the one chosen for the plot. */
@@ -202,5 +213,10 @@ export function newGame(now: number): GameState {
     god: null,
     godAge: 0,
     plots: { "free-east": null, "free-west": null, "free-hill": null },
+    visitor: null,
+    nextVisit: 0,
+    visits: 0,
+    later: [],
+    renown: 0,
   };
 }

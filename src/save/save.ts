@@ -1,10 +1,11 @@
 import { costOf, type Cost } from "../data/balance.ts";
 import { newGame, type GameState, type Site } from "../game/state.ts";
 import { NEW_GOALS, WAR_GOALS } from "../game/goals.ts";
+import { beckon } from "../game/visitors.ts";
 import { shift } from "../game/advance.ts";
 
 export const SAVE_KEY = "cyclades.save";
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type Doc = { v: number; savedAt: number; state: unknown };
@@ -70,6 +71,12 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
   5: (old) => {
     const s = adding(5, "plots")(old) as GameState;
     return { ...s, levels: { ...newGame(0).levels, ...s.levels } };
+  },
+  // Visitors: a city already known at sea gets its first one soon.
+  6: (old) => {
+    const s = adding(6, "visitor", "nextVisit", "visits", "later", "renown")(old) as GameState;
+    beckon(s, s.at);
+    return s;
   },
 };
 

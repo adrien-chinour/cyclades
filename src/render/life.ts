@@ -15,7 +15,13 @@ export interface Life {
   update(t: number): void;
 }
 
-export function boat(size: number, sailColor: number, sail: boolean, seed: number): THREE.Group {
+export function boat(
+  size: number,
+  sailColor: number,
+  sail: boolean,
+  seed: number,
+  cloth: number = C.sail,
+): THREE.Group {
   const m = new Model(seed);
   m.group({ scale: [size, size, size] }, () => {
     for (let i = 0; i < 9; i++) {
@@ -35,7 +41,7 @@ export function boat(size: number, sailColor: number, sail: boolean, seed: numbe
     for (let i = 0; i < 6; i++) {
       const y = 0.95 + i * 0.35;
       const belly = Math.sin(((i + 0.5) / 6) * Math.PI) * 0.42;
-      m.box(2.35, 0.36, 0.06, i === 2 || i === 3 ? sailColor : C.sail, [0, y, 0.2 + belly]);
+      m.box(2.35, 0.36, 0.06, i === 2 || i === 3 ? sailColor : cloth, [0, y, 0.2 + belly]);
     }
     for (const s of [-1, 1])
       for (let i = 0; i < 4; i++)

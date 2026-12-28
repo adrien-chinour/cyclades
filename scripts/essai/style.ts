@@ -5,6 +5,7 @@
 import type {} from "../../src/main.tsx";
 import { attack, build, sail } from "../../src/game/commands.ts";
 import type { UniqueKind } from "../../src/data/city.ts";
+import type { VisitId } from "../../src/data/visitors.ts";
 import type { Screen } from "../../src/ui/app.tsx";
 import { newGame, type GameState } from "../../src/game/state.ts";
 import { cityAt, finish, launch, open, shot } from "./kit.ts";
@@ -110,6 +111,11 @@ const unique = (east: UniqueKind, west: UniqueKind, hill: UniqueKind, level: num
   for (const kind of [east, west, hill]) s.levels[kind] = level;
   return s;
 };
+const visited = (visitor: VisitId): GameState => {
+  const s = { ...cityAt(8, 260, { goals: 20 }), visitor, visits: 3, renown: 4 };
+  s.stocks = { ...s.stocks, wood: 9000, wine: 4000, gold: 6000, marble: 900, crystal: 400, sulphur: 300 };
+  return s;
+};
 const absent = (): GameState => {
   const then = Date.now() - 9 * HOUR;
   return build(cityAt(4, 90, { at: then }), "palace", then);
@@ -173,6 +179,12 @@ const SCENES: Record<string, Scene> = {
   "plan-ouest-2": { game: () => unique("arsenal", "exchange", "oracle", 5), camera: [-24, 2, 1, 36, 1, 0] },
   "mobile-terrain": { game: () => cityAt(11, 420), select: "free-east", mobile: true },
   "unique-fiche": { game: () => unique("theatre", "lighthouse", "gardens", 3), select: "free-east" },
+  visiteur: { game: () => visited("envoy") },
+  "visiteur-loin": { game: () => visited("envoy"), camera: [-7, 1, 16, 42, 1.15, 0.1] },
+  audience: { game: () => visited("general"), click: ".caller" },
+  "audience-suite": { game: () => visited("treasure"), click: ".caller" },
+  "mobile-visiteur": { game: () => visited("castaways"), mobile: true },
+  "mobile-audience": { game: () => visited("castaways"), click: ".caller", mobile: true },
   "nouvel-age": { game: () => cityAt(10, 380, { age: 2 }) },
   dieux: { game: () => cityAt(6, 170), select: "acropolis", camera: [-9, 10, -22, 40, 1.05, 0.1] },
   "dieu-choisi": {

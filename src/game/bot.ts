@@ -24,6 +24,7 @@ import {
   shipsOut,
   steerOdyssey,
   train,
+  answer,
 } from "./commands.ts";
 import { economy, stockAt } from "./economy.ts";
 import { GOALS } from "./goals.ts";
@@ -137,6 +138,8 @@ export function play(every: number, total: number): Run {
       s = claim(s, now);
       if (s.goals > before) goals.push([GOALS[before].text, now]);
     }
+    for (let i = 0; s.visitor && i < 2; i++) s = answer(s, i, now);
+    if (s.visitor) s = answer(s, 2, now);
     if (!s.god) s = honour(s, "demeter", now);
     s = staff(conquer(s, now), now);
     for (const branch of BRANCH_IDS.toSorted((a, b) => s.research[a] - s.research[b])) s = learn(s, branch, now);

@@ -1211,6 +1211,80 @@ h3 small {
   box-shadow: inset 0 0 0 2px var(--clay);
 }
 
+/* Visitors */
+.caller {
+  padding: 8px 12px;
+  text-align: left;
+  border-color: var(--clay);
+}
+.caller .token {
+  width: 46px;
+  height: 46px;
+}
+.audience {
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  animation: rise 240ms ease-out;
+}
+.who {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  gap: 16px;
+  align-items: center;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.who .token {
+  width: 116px;
+  height: 116px;
+}
+.who h2 {
+  margin-bottom: 6px;
+}
+.who p {
+  line-height: 1.45;
+  color: var(--soft);
+}
+.audience .body {
+  display: grid;
+  gap: 8px;
+}
+.audience .plain {
+  display: grid;
+  gap: 4px;
+  padding: 10px 14px;
+  justify-items: start;
+  justify-content: start;
+  text-align: left;
+  line-height: 1.35;
+}
+.effects,
+.effects > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.effects {
+  gap: 2px 18px;
+}
+.effects em {
+  font-style: normal;
+  color: var(--soft);
+}
+.audience .later {
+  padding: 6px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--soft);
+}
+.audience .later:hover {
+  color: var(--ink);
+}
+
 /* Marks over the world */
 .plaque,
 .island-name {
@@ -1450,6 +1524,15 @@ h3 small {
   }
   .stocks small {
     font-size: 11px;
+  }
+  .who {
+    grid-template-columns: 84px 1fr;
+    gap: 12px;
+    padding: 12px 14px 10px;
+  }
+  .who .token {
+    width: 84px;
+    height: 84px;
   }
   .side {
     top: 98px;

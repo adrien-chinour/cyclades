@@ -92,4 +92,26 @@ const rich = (level: number, population: number, extra: Partial<GameState> = {})
   console.log("bâtiments uniques : ok");
 }
 
+// A visitor waits in the bay, survives a reload, gets an answer and leaves.
+{
+  const page = await open(browser, "geste", { game: rich(8, 260, { visitor: "poet", visits: 1 }) });
+  const game = () => page.evaluate(() => window.cyclades.game);
+  await page.click(".caller");
+  await page.click(".audience .later");
+  assert.equal((await game()).visitor, "poet", "faire patienter ne répond pas");
+  await page.reload();
+  await page.waitForFunction(() => window.cyclades !== undefined);
+  await page.click(".caller");
+  await page.click('.audience button:has-text("L’accueillir au palais")');
+  assert.match((await page.textContent(".audience"))!, /douze strophes/);
+  await page.click('.audience button:text-is("Continuer")');
+  const after = await game();
+  assert.equal(after.visitor, null);
+  assert.equal(after.renown, 2);
+  assert.equal(after.later[0].id, "songs");
+  assert.equal(await page.locator(".caller").count(), 0);
+  await page.context().close();
+  console.log("visiteurs : ok");
+}
+
 await finish(browser);
