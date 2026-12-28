@@ -2,9 +2,12 @@ import { readFile, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 import type { CloudDoc } from "../src/save/protocol.ts";
+import type { Catalog, NodeVigie, ServerReporter } from "vigie/node";
 import type { SaveStore } from "./store.ts";
 
 export const MAX_BODY = 64 * 1024;
+/** A batch of signals: what Vigie itself accepts. */
+const MAX_BATCH = 256 * 1024;
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -19,6 +22,9 @@ const TYPES: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
 };
 
+/** Routes timed for Vigie. */
+const WATCHED = new Set(["/api/saves", "/api/saves/me", "/api/saves/me/link", "/api/saves/me/recovery", "/api/claim"]);
+
 /** Requests allowed per client and per window, by bucket. */
 const LIMITS = {
   create: [20, 3600_000],
@@ -31,6 +37,7 @@ export interface AppOptions {
   store: SaveStore;
   /** Built game (dist/); without it only the API answers. */
   staticDir?: string;
+  vigie?: NodeVigie<Catalog>;
   now?: () => number;
 }
 
@@ -60,16 +67,21 @@ export function parseDoc(x: unknown): CloudDoc {
   return { v: d.v as number, savedAt: d.savedAt as number, state: d.state };
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readText(req: IncomingMessage, max: number): Promise<string> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new HttpError(413, "body too large");
+    if (size > max) throw new HttpError(413, "body too large");
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const text = await readText(req, MAX_BODY);
   try {
-    const v: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+    const v: unknown = JSON.parse(text || "{}");
     if (!v || typeof v !== "object") throw new Error();
     return v as Record<string, unknown>;
   } catch {
@@ -151,9 +163,25 @@ export function createApp(o: AppOptions): (req: IncomingMessage, res: ServerResp
         if (!claimed) throw new HttpError(404, "unknown or expired code");
         return send(res, 200, claimed);
       }
+      case "POST /api/vigie": {
+        const status = o.vigie ? await o.vigie.relay(await readText(req, MAX_BATCH), ip) : 204;
+        res.writeHead(status, { "Cache-Control": "no-store" });
+        return void res.end();
+      }
       default:
         throw new HttpError(404, "no such route");
     }
+  }
+
+  /** Times a call to the save API. Paths are taken from a list: anyone can invent one. */
+  function watch(req: IncomingMessage, res: ServerResponse, path: string): ServerReporter<Catalog> | undefined {
+    if (!o.vigie || !WATCHED.has(path)) return undefined;
+    const signals = o.vigie.request(req.headers);
+    const start = performance.now();
+    res.on("finish", () =>
+      signals.timing(`${req.method} ${path}`, performance.now() - start, { status: res.statusCode }),
+    );
+    return signals;
   }
 
   /** A file of the built game. */
@@ -187,16 +215,20 @@ export function createApp(o: AppOptions): (req: IncomingMessage, res: ServerResp
       // Bearer tokens, no cookies: any page (local build, other host) may call the API.
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("Access-Control-Allow-Methods", "GET, PUT, POST, OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Vigie-Session");
       res.setHeader("Access-Control-Max-Age", "86400");
       if (req.method === "OPTIONS") {
         res.writeHead(204);
         return void res.end();
       }
     }
+    const signals = isApi ? watch(req, res, path) : undefined;
     (isApi ? api(req, res, path) : file(req, res, path)).catch((e: unknown) => {
       const status = e instanceof HttpError ? e.status : 500;
-      if (status === 500) console.error(e);
+      if (status === 500) {
+        console.error(e);
+        (signals ?? o.vigie)?.error(e, { path });
+      }
       if (res.headersSent) return void res.end();
       if (isApi) send(res, status, { error: e instanceof HttpError ? e.message : "server error" });
       else {

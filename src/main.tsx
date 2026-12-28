@@ -41,6 +41,7 @@ import { Portraits } from "./render/portraits.ts";
 import { CityView, type Tiers } from "./render/view.ts";
 import { load, newer, readDoc, save, SAVE_KEY, SAVE_VERSION } from "./save/save.ts";
 import { CloudSync } from "./save/sync.ts";
+import { setStats, statsOn, vigie, watchFrames } from "./telemetry/telemetry.ts";
 import { App, AWAY, type Absence, type Light, type Screen, type UiActions, type UiState } from "./ui/app.tsx";
 import { usePortraits } from "./ui/parts.tsx";
 import { fly } from "./ui/flights.ts";
@@ -132,6 +133,7 @@ function start(): UiState {
     light: readLight(),
     absence: savedAt === null ? null : absence(saved, savedAt, game, now),
     news: [],
+    stats: statsOn(),
     founding: false,
     talk: null,
     unsaved: false,
@@ -164,7 +166,7 @@ const cloud = new CloudSync(
       refresh();
     },
   },
-  { lost: known === 0 },
+  { lost: known === 0, headers: vigie.headers },
 );
 state.cloud = cloud.view;
 /** When the interface was last drawn. */
@@ -279,6 +281,7 @@ let newsId = 0;
 /** A site ends in front of the player: petals, a word and the lyre. */
 function celebrate(kind: BuildingKind, level: number): void {
   view.celebrate(kind);
+  vigie.event("building_finished", { type: kind, level });
   play("done");
   tell(`${BUILDINGS[kind].name}, niveau ${level}`);
 }
@@ -302,6 +305,7 @@ const actions: UiActions = {
     if (state.game.queue.length <= sites || !site) return;
     play("build");
     fly(portraits, site.paid, spotOf(kind));
+    vigie.event("building_ordered", { type: kind, level: site.level, sites: state.game.queue.length });
   },
   cancel(index) {
     const site = state.game.queue[index];
@@ -310,6 +314,7 @@ const actions: UiActions = {
     if (!site) return;
     play("cancel");
     fly(portraits, site.paid, spot, true);
+    vigie.event("building_cancelled", { type: site.kind, level: site.level });
   },
   assign: (job, count) => act((game, now) => assign(game, job, count, now)),
   learn(branch) {
@@ -318,6 +323,7 @@ const actions: UiActions = {
     if (state.game.research[branch] === step) return;
     play("done");
     tell(`Découverte : ${BRANCHES[branch].techs[step].name}`);
+    vigie.event("research_learned", { branch, step });
   },
   sail(island, gives, count) {
     const out = state.game.voyages.length;
@@ -325,11 +331,14 @@ const actions: UiActions = {
     if (state.game.voyages.length <= out) return;
     play("build");
     fly(portraits, { [gives]: count }, view.islandAnchor("home"));
+    vigie.event("ship_sent", { island, resource: gives, amount: count });
   },
   settle(island) {
     const { ends } = state.game.colonies[island];
     act((game, now) => settleColony(game, island, now));
-    if (state.game.colonies[island].ends > ends) play("build");
+    if (state.game.colonies[island].ends <= ends) return;
+    play("build");
+    vigie.event("colony_settled", { island });
   },
   train(unit, count) {
     const batches = state.game.training.length;
@@ -340,6 +349,7 @@ const actions: UiActions = {
     act((game, now) => attack(game, army, now));
     if (!state.game.expedition) return;
     play("build");
+    vigie.event("expedition_sent");
     go("archipelago");
     // The whole map, to see the ships leave.
     chooseIsland(null);
@@ -347,6 +357,7 @@ const actions: UiActions = {
   honour(god) {
     act((game, now) => honour(game, god, now));
     if (state.game.god !== god) return;
+    vigie.event("god_chosen", { god });
     view.celebrate("temple");
     play("done");
     tell(`${GODS[god].name} protège la cité`);
@@ -368,6 +379,7 @@ const actions: UiActions = {
     state.founding = false;
     play("done");
     act((game, now) => refound(game, site, heritage, now));
+    vigie.event("city_refounded", { site });
   },
   offerWonder(goods) {
     const before = state.game.wonder;
@@ -398,6 +410,7 @@ const actions: UiActions = {
     const result = outcome(state.game, said, state.now);
     act((game, now) => answer(game, index, now));
     if (state.game.visitor) return;
+    vigie.event("visitor_answered", { visitor: id, answer: index });
     state.talk = { id, said: { answer: said, result } };
     play("done");
     refresh();
@@ -412,6 +425,7 @@ const actions: UiActions = {
     act(setOut);
     if (!state.game.odyssey) return;
     play("build");
+    vigie.event("odyssey_started");
     chooseIsland(null);
   },
   steerOdyssey(heading) {
@@ -428,10 +442,16 @@ const actions: UiActions = {
     act((game, now) => claim(game, now));
     if (!card || GOALS[state.game.goals] === goal) return;
     play("done");
+    vigie.event("goal_claimed", { goal: state.game.goals - 1 });
     fly(portraits, goal.reward, { x: card.left + 40, y: card.top + 10 }, true);
   },
   go,
   chooseIsland,
+  setStats(on) {
+    setStats(on);
+    state.stats = on;
+    refresh();
+  },
   setLight(light) {
     state.light = light;
     localStorage.setItem(LIGHT_KEY, light);
@@ -455,13 +475,18 @@ const actions: UiActions = {
     fly(portraits, back, spot, true);
   },
   cloudLink: () => void cloud.link(),
-  cloudClaim: (code) => cloud.claim(code),
+  async cloudClaim(code) {
+    const problem = await cloud.claim(code);
+    vigie.event("code_used", { ok: problem === null });
+    return problem;
+  },
   cloudChoose: (keep) => void cloud.choose(keep),
   closeAbsence() {
     state.absence = null;
     refresh();
   },
   restart() {
+    vigie.event("city_restarted", { population: state.game.population, goals: state.game.goals });
     state.selected = state.island = state.talk = null;
     go("city");
     cloud.forget();
@@ -472,6 +497,7 @@ const actions: UiActions = {
 function go(screen: Screen): void {
   if (screen === state.screen) return;
   state.screen = screen;
+  vigie.event("screen_opened", { screen });
   state.selected = null;
   hovered = hoveredPlace = null;
   const out = screen === "archipelago";
@@ -566,6 +592,8 @@ window.addEventListener("storage", (e) => {
   known = loaded.savedAt!;
 });
 
+const frame = watchFrames();
+
 /** The ship of the odyssey is only seen on its way in and out of the mist. */
 function mistRoute(trip: GameState["odyssey"]): Route[] {
   if (!trip || trip.phase === "stop" || (trip.phase === "out" && trip.stops)) return [];
@@ -588,6 +616,7 @@ let saved = 0;
 function loop(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  frame(now);
   clock += motion() === "none" ? 0 : dt;
   if (tick() || now - drawn > 250) {
     drawn = now;
@@ -612,6 +641,13 @@ window.cyclades = {
   select: (id) => choose(view.slot(id)),
   go,
 };
+vigie.event("city_opened", {
+  first: known === 0,
+  population: state.game.population,
+  palace: state.game.levels.palace,
+  goals: state.game.goals,
+  away_min: state.absence ? Math.round(state.absence.lasted / 60_000) : undefined,
+});
 refresh();
 if (motion() === "full" && !state.absence) view.arrive();
 void cloud.check();

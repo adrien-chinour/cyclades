@@ -80,6 +80,8 @@ export interface UiState {
   absence: Absence | null;
   /** What just happened under the eyes of the player, newest last. */
   news: { id: number; text: string }[];
+  /** The player lets the game send anonymous statistics. */
+  stats: boolean;
   /** Choosing where the next city goes. */
   founding: boolean;
   /** The visitor being received. */
@@ -118,6 +120,7 @@ export interface UiActions {
   exhibit: (relic: RelicId) => void;
   go: (screen: Screen) => void;
   setLight: (light: Light) => void;
+  setStats: (on: boolean) => void;
   select: (kind: BuildingKind | null) => void;
   chooseIsland: (island: Place | null) => void;
   /** Asks for a code to continue on another device. */
@@ -388,6 +391,17 @@ function Menu({ state, actions, openBackup, openNews }: Props & { openBackup: ()
           }}
         />
         Sons
+      </label>
+      <label class="check" title="Actions de jeu, erreurs et fluidité. Ni nom, ni adresse.">
+        <input
+          type="checkbox"
+          checked={state.stats}
+          onChange={(ev) => {
+            actions.setStats(ev.currentTarget.checked);
+            play("tap");
+          }}
+        />
+        Statistiques anonymes
       </label>
       <button type="button" class="plain" onClick={openBackup}>
         Sauvegarde
