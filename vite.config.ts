@@ -1,4 +1,4 @@
-import { sourceMaps } from "vigie/vite";
+import { sourceMaps } from "@adrien-chinour/vigie/vite";
 import { defineConfig, type Plugin } from "vite-plus";
 import { gameRelease, releaseDefine } from "./scripts/release.ts";
 
@@ -24,5 +24,10 @@ export default defineConfig({
     rules: { "vite-plus/prefer-vite-plus-imports": "error" },
     options: { typeAware: true, typeCheck: true },
   },
-  test: { environment: "node", include: ["src/**/*.test.ts", "server/**/*.test.ts", "scripts/*.test.ts"] },
+  test: {
+    // Some tests play days of game, minute by minute: seconds of work on a busy machine.
+    testTimeout: 30_000,
+    environment: "node",
+    include: ["src/**/*.test.ts", "server/**/*.test.ts", "scripts/*.test.ts"],
+  },
 });

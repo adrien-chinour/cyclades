@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 import type { CloudDoc } from "../src/save/protocol.ts";
-import type { Catalog, NodeVigie, ServerReporter } from "vigie/node";
+import type { Catalog, NodeVigie, ServerReporter } from "@adrien-chinour/vigie/node";
 import type { SaveStore } from "./store.ts";
 
 export const MAX_BODY = 64 * 1024;

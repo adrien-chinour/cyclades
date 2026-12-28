@@ -8,8 +8,13 @@ Titre`) et rouvre une section `## À venir`.
 
 ## À venir
 
-- L'icône du jeu installé remplit tout son carré : plus de bord blanc sur l'écran d'accueil de l'iPhone.
+## 0.1.2 · 2026-12-28 · Statistiques anonymes
+
 - Des statistiques anonymes aident à repérer les bugs et à régler le jeu. Une case du menu les coupe.
+
+## 0.1.1 · 2026-12-28 · Icône pleine
+
+- L'icône du jeu installé remplit tout son carré : plus de bord blanc sur l'écran d'accueil de l'iPhone.
 
 ## 0.1.0 · 2026-12-28 · Première version
 
