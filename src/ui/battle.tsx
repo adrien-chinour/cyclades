@@ -1,4 +1,4 @@
-import { COVER, FIELDS, GROUPS, KIND_IDS, KINDS, LAST_TURN, matchupText, type Kind } from "../data/tactics.ts";
+import { COVER, KIND_IDS, KINDS, LAST_TURN, matchupText, type Kind } from "../data/tactics.ts";
 import {
   bestStrike,
   fallen,
@@ -10,14 +10,19 @@ import {
   type Strike,
   type Troop,
 } from "../game/tactics.ts";
-import { Title } from "./parts.tsx";
+import type { Cost } from "../data/balance.ts";
+import { HEALED } from "../data/war.ts";
+import { Price, Title } from "./parts.tsx";
 
 /** Cards of the turn-based battle. */
 
 export interface BattleUi {
-  phase: "prepare" | "fight";
   battle: Battle;
-  army: Kind[];
+  level: number;
+  /** What a victory brings. */
+  loot: Cost;
+  /** Before landing: the group about to change places. */
+  moving: number | null;
   /** Group being ordered about, or looked at. */
   chosen: number | null;
   aim: Strike | null;
@@ -27,12 +32,12 @@ export interface BattleUi {
   undo: Battle | null;
   busy: boolean;
   auto: boolean;
-  /** How the machine alone would have done with the same army. */
-  machine: { won: boolean; fallen: number } | null;
+  /** Asked to give up: waiting for a yes. */
+  leaving: boolean;
 }
 export interface BattleActions {
-  pickField: (index: number) => void;
-  turnGroup: (slot: number) => void;
+  /** Picks a group to move, then the one it changes places with. */
+  move: (id: number) => void;
   start: () => void;
   aimAt: (foe: number) => void;
   /** Walks towards the foe out of reach. */
@@ -44,8 +49,11 @@ export interface BattleActions {
   undo: () => void;
   endTurn: () => void;
   toggleAuto: () => void;
-  leave: () => void;
-  replay: () => void;
+  retreat: () => void;
+  stay: () => void;
+  giveUp: () => void;
+  /** Back to the city; the battle waits. */
+  close: () => void;
 }
 
 const PATHS: Record<Kind, string> = {
@@ -96,32 +104,35 @@ export function Labels({
 }
 
 function Prepare({ ui, actions }: { ui: BattleUi; actions: BattleActions }) {
-  const field = fieldOf(ui.battle);
+  const { battle } = ui;
+  const terrain = fieldOf(battle);
+  // As they stand on the beach, from left to right.
+  const ours = battle.troops.filter((t) => t.side === "us").toSorted((a, b) => a.at - b.at);
   return (
     <section class="card prepare box" aria-label="Préparer la bataille">
-      <div class="tabs">
-        {FIELDS.map((f, i) => (
-          <button key={f.name} type="button" aria-pressed={i === ui.battle.field} onClick={() => actions.pickField(i)}>
-            {i + 1}
-          </button>
-        ))}
-        <h2>{field.name}</h2>
-      </div>
-      <p>{field.about}</p>
-      <h3>Ton armée</h3>
+      <small class="level">Repaire {ui.level}</small>
+      <h2>{terrain.name}</h2>
+      <p>{terrain.about}</p>
+      <h3>Tes groupes</h3>
       <ul class="groups">
-        {ui.army.map((kind, i) => (
-          <li key={i}>
-            <button type="button" class="plain" onClick={() => actions.turnGroup(i)} title="Changer de troupe">
-              <Glyph kind={kind} />
-              <b>{field.size}</b>
-              <small>{KINDS[kind].plural}</small>
+        {ours.map((t) => (
+          <li key={t.id}>
+            <button type="button" class="plain" aria-pressed={ui.moving === t.id} onClick={() => actions.move(t.id)}>
+              <Glyph kind={t.kind} />
+              <b>{t.start}</b>
+              <small>{KINDS[t.kind].plural}</small>
             </button>
-            {i >= field.landing && <small class="late">tour 2</small>}
+            {t.lands > 1 && <small class="late">tour {t.lands}</small>}
           </li>
         ))}
       </ul>
-      <p class="hint">Touche un groupe pour changer sa troupe.</p>
+      {ours.length > 1 && (
+        <p class="hint">
+          {ui.moving === null
+            ? "Touche deux groupes pour échanger leurs places."
+            : "Touche le groupe avec qui échanger."}
+        </p>
+      )}
       <ul class="cycle">
         {KIND_IDS.map((k) => (
           <li key={k}>
@@ -249,11 +260,11 @@ function Fight({ ui, actions }: { ui: BattleUi; actions: BattleActions }) {
   const ours = battle.side === "us";
   const troop = battle.troops.find((t) => t.id === ui.chosen);
   const waiting = present(battle, "us").filter((t) => !t.done).length;
-  const idle = ours && !ui.busy && !ui.auto;
+  const idle = battle.landed && ours && !ui.busy && !ui.auto && !battle.over;
   return (
     <>
       <section class="turn box">
-        <b>{ours ? "À toi" : "Les pirates jouent"}</b>
+        <b>{!battle.landed ? "Avant l’assaut" : ours ? "À toi" : "Les pirates jouent"}</b>
         <small>
           Tour {battle.turn} sur {LAST_TURN}
         </small>
@@ -262,8 +273,11 @@ function Fight({ ui, actions }: { ui: BattleUi; actions: BattleActions }) {
         <button type="button" class="plain box" aria-pressed={ui.auto} onClick={actions.toggleAuto}>
           {ui.auto ? "Reprendre la main" : "Automatique"}
         </button>
-        <button type="button" class="plain box" onClick={actions.leave}>
+        <button type="button" class="plain box" onClick={actions.retreat}>
           Se replier
+        </button>
+        <button type="button" class="plain box" onClick={actions.close} title="La bataille t’attendra">
+          Cité
         </button>
       </div>
       <div class="bottom">
@@ -285,8 +299,11 @@ function Fight({ ui, actions }: { ui: BattleUi; actions: BattleActions }) {
 }
 
 function End({ ui, actions }: { ui: BattleUi; actions: BattleActions }) {
-  const { battle, machine } = ui;
+  const { battle } = ui;
   const won = battle.over === "won";
+  const down = fallen(battle, "us");
+  const healed = Math.floor(down * HEALED);
+  const start = battle.troops.filter((t) => t.side === "us").reduce((n, t) => n + t.start, 0);
   return (
     <div class="veil">
       <section class="outcome box" role="dialog" aria-modal="true" aria-label="Fin de la bataille">
@@ -294,39 +311,64 @@ function End({ ui, actions }: { ui: BattleUi; actions: BattleActions }) {
         <div class="body">
           <p>
             {won
-              ? `${fieldOf(battle).name} est à toi, en ${battle.turn} tours.`
-              : battle.turn >= LAST_TURN
-                ? "Le temps a manqué : des renforts pirates arrivent."
-                : "Tes derniers hommes regagnent les navires."}
+              ? `Le repaire ${ui.level} est pris, en ${battle.turn} tour${battle.turn > 1 ? "s" : ""}.`
+              : battle.turn >= LAST_TURN && down < start
+                ? "Le temps a manqué : des renforts pirates arrivent. Tes navires repartent."
+                : "Tes derniers hommes regagnent les navires. Le repaire t’attendra."}
           </p>
           <dl>
             <div>
-              <dt>Tes pertes</dt>
+              <dt>Tombés</dt>
               <dd>
-                <b>{fallen(battle, "us")}</b> sur {GROUPS * fieldOf(battle).size}
+                <b>{down}</b> sur {start}
               </dd>
             </div>
+            {healed > 0 && (
+              <div>
+                <dt>Seulement blessés</dt>
+                <dd>
+                  <b>environ {healed}</b>
+                </dd>
+              </div>
+            )}
             <div>
-              <dt>Pertes des pirates</dt>
+              <dt>Pirates vaincus</dt>
               <dd>
                 <b>{fallen(battle, "them")}</b>
               </dd>
             </div>
-            {machine && (
-              <div>
-                <dt>En automatique, même armée</dt>
-                <dd>
-                  <b>{machine.won ? "Victoire" : "Défaite"}</b>, {machine.fallen} pertes
-                </dd>
-              </div>
-            )}
           </dl>
+          {won && (
+            <div class="booty">
+              <span>Butin</span>
+              <Price cost={ui.loot} />
+            </div>
+          )}
+          <button type="button" class="act main" onClick={actions.close}>
+            Rentrer au port
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Leaving({ actions }: { actions: BattleActions }) {
+  return (
+    <div class="veil">
+      <section class="outcome box" role="dialog" aria-modal="true" aria-label="Se replier">
+        <Title text="Se replier ?" />
+        <div class="body">
+          <p>
+            Tes navires rentrent sans butin, avec les survivants et la moitié des hommes tombés. Le repaire reste à
+            prendre.
+          </p>
           <div class="row">
-            <button type="button" class="act" onClick={actions.replay}>
-              Rejouer
+            <button type="button" class="act" onClick={actions.stay}>
+              Continuer
             </button>
-            <button type="button" class="plain" onClick={actions.leave}>
-              Autre bataille
+            <button type="button" class="plain" onClick={actions.giveUp}>
+              Se replier
             </button>
           </div>
         </div>
@@ -336,11 +378,12 @@ function End({ ui, actions }: { ui: BattleUi; actions: BattleActions }) {
 }
 
 export function BattleApp({ ui, actions }: { ui: BattleUi; actions: BattleActions }) {
-  if (ui.phase === "prepare") return <Prepare ui={ui} actions={actions} />;
   return (
     <>
       <Fight ui={ui} actions={actions} />
+      {!ui.battle.landed && <Prepare ui={ui} actions={actions} />}
       {ui.battle.over && !ui.busy && <End ui={ui} actions={actions} />}
+      {ui.leaving && !ui.battle.over && <Leaving actions={actions} />}
     </>
   );
 }

@@ -11,6 +11,7 @@ import {
   claim,
   colonyOffer,
   deal,
+  delegate,
   drill,
   fleet,
   honour,
@@ -32,7 +33,7 @@ import { GOALS } from "./goals.ts";
 import { UNIT_IDS } from "../data/war.ts";
 import { newGame, type GameState } from "./state.ts";
 import { gift } from "./wonder.ts";
-import { assaultForecast } from "./war.ts";
+import { outlook } from "./war.ts";
 
 /** The army waits for the objective before the barracks. */
 const WAR_FROM = GOALS.findIndex((g) => g.where === "barracks") - 1;
@@ -72,7 +73,8 @@ function conquer(s: GameState, now: number): GameState {
   if (economy(next).upkeep < next.population * 2)
     for (const unit of UNIT_IDS.toSorted((a, b) => next.army[a] - next.army[b]))
       next = train(next, unit, Math.min(5, drill(next, unit, now).most), now);
-  return assaultForecast(next, next.army, economy(next).paid) === "win" ? attack(next, next.army, now) : next;
+  next = delegate(next, now);
+  return outlook(next, next.army, economy(next).paid).forecast === "win" ? attack(next, next.army, now) : next;
 }
 
 /** Sends every idle ship for what the coming levels lack most. */

@@ -3,22 +3,24 @@ import { clamp } from "../core/math.ts";
 import { BUILDINGS } from "../data/city.ts";
 import {
   garrison,
-  lairForce,
   lairLoot,
   LAIR_MAX,
   raidForce,
   SEATS,
+  soldiersIn,
   UNIT_IDS,
   UNITS,
   WALLS,
   type Army,
   type Unit,
 } from "../data/war.ts";
+import { KIND_IDS, lairBands, terrainOf, TERRAINS } from "../data/tactics.ts";
+import { Glyph } from "./battle.tsx";
 import { boarding, drill } from "../game/commands.ts";
 import type { Economy } from "../game/economy.ts";
 import { perksFor } from "../game/perks.ts";
 import type { Report } from "../game/state.ts";
-import { assaultForecast, defence, raidForecast, strength, type Forecast } from "../game/war.ts";
+import { defence, outlook, raidForecast, type Forecast } from "../game/war.ts";
 import type { UiActions, UiState } from "./app.tsx";
 import { amount, DRILL_TEXT, span } from "./format.ts";
 import { entries, Price, scaleCost, Title, TokenImage } from "./parts.tsx";
@@ -35,10 +37,25 @@ const RAID_TEXT: Record<Forecast, string> = {
   lose: "Ta cité cédera : renforce-la.",
 };
 const LAIR_TEXT: Record<Forecast, string> = {
-  win: "Victoire assurée",
-  unsure: "Issue incertaine",
-  lose: "Défaite probable",
+  win: "Tes officiers sauraient gagner seuls.",
+  unsure: "Serré : à toi de bien mener la bataille.",
+  lose: "Ils sont trop forts pour cette armée.",
 };
+
+/** Our army stands before the lair: the battle waits. */
+export function Ashore({ state, actions }: Omit<Props, "e">) {
+  const trip = state.game.expedition;
+  if (!trip?.battle) return null;
+  return (
+    <section class="ashore box">
+      <b>Tes troupes sont devant le repaire {trip.level}</b>
+      <span class="hint">La bataille t’attend, aussi longtemps qu’il faut.</span>
+      <button type="button" class="act" onClick={actions.command}>
+        Prendre le commandement
+      </button>
+    </section>
+  );
+}
 
 /** A raid on its way, in sight from the city and the map. */
 export function Threat({ state, e, actions }: Props) {
@@ -172,15 +189,31 @@ function Defence({ state, e }: Props) {
 
 function Lair({ state, e, actions }: Props) {
   const { game, now } = state;
-  const [shares, setShares] = useState<Army>({ hoplite: 1, archer: 1, trireme: 1 });
+  const [shares, setShares] = useState<Army>({ hoplite: 1, archer: 1, rider: 1, trireme: 1 });
   const { expedition } = game;
+  if (expedition?.battle)
+    return (
+      <section>
+        <h3>Devant le repaire {expedition.level}</h3>
+        <p>
+          {TERRAINS[expedition.battle.terrain].name} : tes troupes attendent tes ordres
+          {expedition.battle.landed && `, au tour ${expedition.battle.turn}`}.
+        </p>
+        <button type="button" class="act main" onClick={actions.command}>
+          Prendre le commandement
+        </button>
+        <button type="button" class="plain wide" onClick={actions.delegate}>
+          Laisser faire les officiers
+        </button>
+      </section>
+    );
   if (expedition) {
     const end = expedition.fought ? expedition.returns : expedition.strikes;
     return (
       <section>
         <h3>Expédition</h3>
         <p>
-          {expedition.fought ? "Retour au port" : `Assaut du repaire ${expedition.level}`} dans {span(end - now)}.
+          {expedition.fought ? "Retour au port" : `Arrivée au repaire ${expedition.level}`} dans {span(end - now)}.
         </p>
         {entries(expedition.loot).length > 0 && <Price cost={expedition.loot} />}
       </section>
@@ -195,21 +228,27 @@ function Lair({ state, e, actions }: Props) {
     );
   const wanted = Object.fromEntries(UNIT_IDS.map((u) => [u, Math.round(game.army[u] * shares[u])])) as Army;
   const army = boarding(game, wanted);
-  const soldiers = army.hoplite + army.archer;
-  const left = wanted.hoplite + wanted.archer - soldiers;
-  const theirs = lairForce(game.lair);
-  const ours = strength(game, army, e.paid);
-  const forecast = assaultForecast(game, army, e.paid);
+  const soldiers = soldiersIn(army);
+  const left = soldiersIn(wanted) - soldiers;
+  const { forecast, ashore, groups } = outlook(game, army, e.paid);
+  const terrain = TERRAINS[terrainOf(game.lair)];
+  const foes = lairBands(game.lair);
   const { loot } = perksFor(game);
   return (
     <section>
-      <h3>Repaire {game.lair}</h3>
-      <Forces
-        rows={[
-          ["À terre", ours.land, theirs.land],
-          ["En mer", ours.sea, theirs.sea],
-        ]}
-      />
+      <h3>
+        Repaire {game.lair} <small>{terrain.name}</small>
+      </h3>
+      <p>{terrain.about}</p>
+      <ul class="foes" aria-label="Pirates">
+        {KIND_IDS.map((k) => ({ k, n: foes.reduce((sum, f) => sum + (f.kind === k ? f.count : 0), 0) }))
+          .filter(({ n }) => n)
+          .map(({ k, n }) => (
+            <li key={k}>
+              <Glyph kind={k} /> <b>{n}</b> {(n > 1 ? UNITS[k].plural : UNITS[k].name).toLowerCase()}
+            </li>
+          ))}
+      </ul>
       {UNIT_IDS.filter((u) => game.army[u] > 0).map((u) => (
         <label key={u} class="send">
           <span>{UNITS[u].plural}</span>
@@ -234,7 +273,15 @@ function Lair({ state, e, actions }: Props) {
         <Price cost={scaleCost(lairLoot(game.lair), loot)} />
       </div>
       {army.trireme && soldiers ? (
-        <p class={forecast === "win" ? "good" : "warn"}>{LAIR_TEXT[forecast]}</p>
+        <>
+          {ashore < groups && (
+            <p>
+              Trop peu de trières : {ashore} groupe{ashore > 1 ? "s" : ""} sur {groups} au premier tour, les autres au
+              deuxième.
+            </p>
+          )}
+          <p class={forecast === "win" ? "good" : "warn"}>{LAIR_TEXT[forecast]}</p>
+        </>
       ) : (
         <p class="reason">Il faut des soldats et une trière pour les porter.</p>
       )}
@@ -267,7 +314,9 @@ export function ReportLine({ report, now }: { report: Report; now?: number }) {
         <small>il y a {span(Math.max(60_000, Math.floor((now - report.at) / 60_000) * 60_000))}</small>
       )}
       <span>
-        Force {amount(report.ours)} contre {amount(report.theirs)}.{" "}
+        {report.kind === "raid"
+          ? `Force ${amount(report.ours)} contre ${amount(report.theirs)}.`
+          : `${amount(report.ours)} contre ${amount(report.theirs)}.`}{" "}
         {lost.length ? `Pertes : ${lost.join(", ")}.` : "Aucune perte."}
       </span>
       {goods.length > 0 && (

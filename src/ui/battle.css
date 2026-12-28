@@ -1,6 +1,21 @@
-/* Turn-based battles (demo) */
-#labels {
+/* Turn-based battles */
+#battle {
   position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: var(--ground);
+}
+#battle canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+#battle .cards,
+#battle .labels {
+  position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
@@ -80,11 +95,11 @@ button.troop {
     opacity: 0;
   }
 }
-#ui .card,
-#ui .turn,
-#ui .tools,
-#ui .end,
-#ui .veil {
+#battle .card,
+#battle .turn,
+#battle .tools,
+#battle .end,
+#battle .veil {
   pointer-events: auto;
 }
 .card {
@@ -119,13 +134,13 @@ button.troop {
 .troop .glyph {
   color: inherit;
 }
-.row {
+#battle .row {
   display: flex;
   gap: 8px;
   margin: 12px 0 0;
   padding: 0;
 }
-.row > * {
+#battle .row > * {
   flex: 1;
 }
 .prepare {
@@ -134,26 +149,15 @@ button.troop {
   bottom: max(14px, env(safe-area-inset-bottom));
   width: 372px;
 }
-.tabs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.tabs button {
-  width: 40px;
-  height: 40px;
-  border-radius: 6px;
-  text-align: center;
+.prepare .level {
+  color: var(--clay-ink);
   font-weight: 600;
-  background: var(--raise);
 }
-.tabs [aria-pressed="true"] {
-  background: var(--clay);
-  color: var(--on-clay);
+.groups [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--clay);
 }
-.tabs h2 {
-  margin-left: 6px;
+.outcome .main {
+  margin-top: 14px;
 }
 .prepare h3 {
   font-size: 19px;
@@ -288,5 +292,20 @@ button.troop {
   .bottom .tip {
     width: 100%;
     order: 2;
+  }
+  .turn {
+    padding: 6px 12px;
+    font-size: 14px;
+  }
+  .tools {
+    top: calc(max(14px, env(safe-area-inset-top)) + 58px);
+    left: 14px;
+    right: auto;
+    gap: 6px;
+  }
+  .tools .plain {
+    min-height: 40px;
+    padding: 6px 11px;
+    font-size: 14px;
   }
 }

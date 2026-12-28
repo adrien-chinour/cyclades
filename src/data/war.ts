@@ -1,11 +1,11 @@
 import type { Cost } from "./balance.ts";
 import type { BuildingKind } from "./city.ts";
 
-/** Units, pirates and battles. Everything is settled by numbers known in advance, but for a little luck. */
+/** Units, pirates and raids. Lairs are fought turn by turn (tactics.ts); raids are settled by numbers. */
 
-export type Unit = "hoplite" | "archer" | "trireme";
+export type Unit = "hoplite" | "archer" | "rider" | "trireme";
 export type Army = Record<Unit, number>;
-export const NO_ARMY: Army = { hoplite: 0, archer: 0, trireme: 0 };
+export const NO_ARMY: Army = { hoplite: 0, archer: 0, rider: 0, trireme: 0 };
 
 export interface UnitInfo {
   name: string;
@@ -25,7 +25,7 @@ export const UNITS: Record<Unit, UnitInfo> = {
   hoplite: {
     name: "Hoplite",
     plural: "Hoplites",
-    role: "Force 10. Tient la ligne et protège un archer.",
+    role: "Tient la ligne. Fort contre les cavaliers.",
     building: "barracks",
     cost: { wood: 40, gold: 10 },
     crew: 1,
@@ -35,12 +35,22 @@ export const UNITS: Record<Unit, UnitInfo> = {
   archer: {
     name: "Archer",
     plural: "Archers",
-    role: "Force 14 derrière un hoplite, 5 à découvert.",
+    role: "Tire à trois cases. Fort contre les hoplites.",
     building: "barracks",
     cost: { wood: 30, gold: 15, sulphur: 4 },
     crew: 1,
     time: 50,
     upkeep: 2,
+  },
+  rider: {
+    name: "Cavalier",
+    plural: "Cavaliers",
+    role: "Va loin et vite. Fort contre les archers.",
+    building: "barracks",
+    cost: { wood: 40, wine: 15, gold: 25 },
+    crew: 1,
+    time: 60,
+    upkeep: 3,
   },
   trireme: {
     name: "Trière",
@@ -68,10 +78,10 @@ export interface Force {
   sea: number;
 }
 
-export const forceOf = (army: Army): Force => {
-  const covered = Math.min(army.archer, army.hoplite);
-  return { land: army.hoplite * 10 + covered * 14 + (army.archer - covered) * 5, sea: army.trireme * SEA_POWER };
-};
+/** Every soldier counts the same in the defence of the city. */
+const SOLDIER = 12;
+export const soldiersIn = (army: Army): number => army.hoplite + army.archer + army.rider;
+export const forceOf = (army: Army): Force => ({ land: soldiersIn(army) * SOLDIER, sea: army.trireme * SEA_POWER });
 
 /** Citizens take up arms when the city is attacked. */
 export const militia = (population: number): number => Math.floor(population * 0.15);
@@ -93,7 +103,10 @@ export const raidPrize = (level: number): Cost => ({
 export const LAIR_MAX = 15;
 /** Minutes to the lair, one way. */
 export const LAIR_MINUTES = 5;
-export const lairForce = (level: number): Force => ({ land: 60 * 1.29 ** (level - 1), sea: 15 * 1.28 ** (level - 1) });
+/** Ships that guard a lair: they keep part of the army at sea on the first turn. */
+export const lairFleet = (level: number): number => 15 * 1.28 ** (level - 1);
+/** Share of the fallen who are only wounded, and go home with the others. */
+export const HEALED = 0.5;
 export const lairLoot = (level: number): Cost => ({
   gold: Math.round(150 * 1.5 ** (level - 1)),
   marble: Math.round(30 * 1.45 ** (level - 1)),

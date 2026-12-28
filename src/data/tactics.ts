@@ -1,14 +1,16 @@
-/** Turn-based battles: the board, the troops and the three battles of the demo. Nothing here is left to luck. */
+/** Turn-based battles: the board, the troops and the pirates of each lair. Nothing here is left to luck. */
+
+import type { Unit } from "./war.ts";
 
 export const COLS = 7;
 export const ROWS = 7;
 export const CELLS = COLS * ROWS;
 /** A battle not won by then is lost: the pirates have called for help. */
 export const LAST_TURN = 12;
-/** Groups the player brings. */
+/** Most groups on each side. */
 export const GROUPS = 5;
 
-export type Kind = "hoplite" | "archer" | "rider";
+export type Kind = Exclude<Unit, "trireme">;
 export interface KindInfo {
   name: string;
   plural: string;
@@ -82,72 +84,127 @@ export function distance(a: number, b: number): number {
 const ALL = Array.from({ length: CELLS }, (_, i) => i);
 export const NEIGHBOURS: readonly (readonly number[])[] = ALL.map((a) => ALL.filter((b) => distance(a, b) === 1));
 
-export interface Field {
+export interface Terrain {
   name: string;
   about: string;
   hour: "matin" | "midi" | "couchant" | "nuit";
-  /** Soldiers in each of the player's groups. */
-  size: number;
-  /** Groups ashore on the first turn; the others land on the second. */
-  landing: number;
   rocks: readonly number[];
   hills: readonly number[];
-  foes: readonly { kind: Kind; count: number; at: number; holds?: boolean }[];
+  /** The pirates, those who matter first: a weak lair only has the first groups. */
+  foes: readonly { kind: Kind; share: number; at: number; holds?: boolean }[];
 }
 
 /** The player lands on row 0, the pirates wait at the top. */
-export const FIELDS: readonly Field[] = [
+export const TERRAINS: readonly Terrain[] = [
   {
     name: "La crique",
     about: "Des archers tiennent la colline. Peu de monde pour les protéger.",
     hour: "matin",
-    size: 20,
-    landing: 5,
     rocks: [cell(1, 3), cell(5, 2)],
     hills: [cell(3, 5), cell(4, 5), cell(1, 1)],
     foes: [
-      { kind: "archer", count: 17, at: cell(3, 5), holds: true },
-      { kind: "archer", count: 17, at: cell(4, 5), holds: true },
-      { kind: "hoplite", count: 20, at: cell(3, 4), holds: true },
-      { kind: "archer", count: 17, at: cell(1, 5) },
-      { kind: "hoplite", count: 16, at: cell(5, 5) },
+      { kind: "archer", share: 1, at: cell(3, 5), holds: true },
+      { kind: "hoplite", share: 1.1, at: cell(3, 4), holds: true },
+      { kind: "archer", share: 1, at: cell(4, 5), holds: true },
+      { kind: "archer", share: 1, at: cell(1, 5) },
+      { kind: "hoplite", share: 0.9, at: cell(5, 5) },
     ],
   },
   {
     name: "La plaine aux chevaux",
     about: "Des cavaliers qui n’attendent pas. Ils cherchent tes archers.",
     hour: "midi",
-    size: 22,
-    landing: 4,
     rocks: [cell(2, 2), cell(4, 3)],
     hills: [cell(3, 1), cell(1, 4), cell(5, 4)],
     foes: [
-      { kind: "rider", count: 22, at: cell(1, 6) },
-      { kind: "rider", count: 22, at: cell(5, 6) },
-      { kind: "rider", count: 20, at: cell(3, 6) },
-      { kind: "archer", count: 20, at: cell(2, 6) },
-      { kind: "hoplite", count: 20, at: cell(4, 5) },
+      { kind: "rider", share: 1, at: cell(1, 6) },
+      { kind: "rider", share: 1, at: cell(5, 6) },
+      { kind: "archer", share: 0.95, at: cell(2, 6) },
+      { kind: "hoplite", share: 0.95, at: cell(4, 5) },
+      { kind: "rider", share: 0.95, at: cell(3, 6) },
     ],
   },
   {
-    name: "Le camp du Borgne",
+    name: "Le col",
+    about: "Un passage étroit, bien gardé. Les flèches passent, les chevaux non.",
+    hour: "matin",
+    rocks: [cell(0, 3), cell(1, 3), cell(4, 3), cell(5, 3)],
+    hills: [cell(2, 5), cell(5, 1)],
+    foes: [
+      { kind: "hoplite", share: 1.1, at: cell(2, 4), holds: true },
+      { kind: "hoplite", share: 1, at: cell(3, 4), holds: true },
+      { kind: "archer", share: 0.9, at: cell(2, 5), holds: true },
+      { kind: "hoplite", share: 1, at: cell(6, 4), holds: true },
+      { kind: "archer", share: 0.9, at: cell(4, 5) },
+    ],
+  },
+  {
+    name: "Les ruines",
+    about: "Des pierres partout, et des cavaliers cachés derrière.",
+    hour: "couchant",
+    rocks: [cell(1, 2), cell(3, 3), cell(5, 2), cell(2, 5), cell(4, 5)],
+    hills: [cell(3, 5), cell(0, 4)],
+    foes: [
+      { kind: "rider", share: 1, at: cell(0, 5) },
+      { kind: "archer", share: 1, at: cell(3, 5), holds: true },
+      { kind: "rider", share: 1, at: cell(6, 5) },
+      { kind: "hoplite", share: 1, at: cell(3, 4), holds: true },
+      { kind: "hoplite", share: 0.9, at: cell(1, 4) },
+    ],
+  },
+  {
+    name: "La grève aux feux",
+    about: "Ils t’attendent près de l’eau, en rangs serrés.",
+    hour: "nuit",
+    rocks: [cell(0, 2), cell(6, 3)],
+    hills: [cell(2, 3), cell(4, 6)],
+    foes: [
+      { kind: "hoplite", share: 1.1, at: cell(3, 3) },
+      { kind: "archer", share: 1, at: cell(4, 4) },
+      { kind: "hoplite", share: 1.1, at: cell(4, 3) },
+      { kind: "archer", share: 1, at: cell(2, 4) },
+      { kind: "rider", share: 0.9, at: cell(1, 4) },
+    ],
+  },
+  {
+    name: "Le grand camp",
     about: "Une ligne d’hoplites entre les rochers, des archers derrière, des cavaliers sur le flanc.",
     hour: "couchant",
-    size: 24,
-    landing: 4,
     rocks: [cell(0, 4), cell(2, 4), cell(5, 4), cell(3, 2)],
     hills: [cell(3, 6), cell(5, 1), cell(1, 2)],
     foes: [
-      { kind: "hoplite", count: 26, at: cell(3, 4), holds: true },
-      { kind: "hoplite", count: 24, at: cell(1, 4), holds: true },
-      { kind: "archer", count: 22, at: cell(3, 6), holds: true },
-      { kind: "archer", count: 20, at: cell(2, 5), holds: true },
-      { kind: "rider", count: 24, at: cell(6, 5) },
+      { kind: "hoplite", share: 1.1, at: cell(3, 4), holds: true },
+      { kind: "archer", share: 0.95, at: cell(3, 6), holds: true },
+      { kind: "rider", share: 1, at: cell(6, 5) },
+      { kind: "hoplite", share: 1, at: cell(1, 4), holds: true },
+      { kind: "archer", share: 0.9, at: cell(2, 5), holds: true },
     ],
   },
 ];
-/** Where the groups land, from left to right. */
-export const LANDING = [cell(1, 0), cell(2, 0), cell(3, 0), cell(4, 0), cell(5, 0)] as const;
+
+/** Where groups land, the first ones in the middle. */
+export const LANDING = [cell(3, 0), cell(2, 0), cell(4, 0), cell(1, 0), cell(5, 0)] as const;
+
+export const terrainOf = (lair: number): number => (lair - 1) % TERRAINS.length;
+/** Pirates of a lair, all groups together. */
+export const pirates = (lair: number): number => Math.round(8 * 1.245 ** (lair - 1));
+
+export interface Band {
+  kind: Kind;
+  count: number;
+  at: number;
+  holds: boolean;
+}
+export function lairBands(lair: number): Band[] {
+  const foes = TERRAINS[terrainOf(lair)].foes.slice(0, Math.min(GROUPS, 1 + Math.ceil(lair / 2)));
+  const shares = foes.reduce((sum, f) => sum + f.share, 0);
+  return foes.map((f) => ({
+    kind: f.kind,
+    at: f.at,
+    holds: f.holds ?? false,
+    count: Math.max(1, Math.round((pirates(lair) * f.share) / shares)),
+  }));
+}
 
 export const matchupText = (k: Kind): string => {
   const loses = KIND_IDS.find((o) => KINDS[o].beats === k)!;

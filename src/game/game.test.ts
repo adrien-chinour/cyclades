@@ -12,6 +12,8 @@ import {
   claim,
   colonyOffer,
   deal,
+  delegate,
+  fight,
   drill,
   fleet,
   holdOf,
@@ -59,7 +61,7 @@ const fort = (extra: Partial<GameState> = {}): GameState => {
   return town({
     population: 100,
     levels: { ...s.levels, barracks: 5, shipyard: 3 },
-    army: { hoplite: 12, archer: 8, trireme: 2 },
+    army: { hoplite: 12, archer: 8, rider: 0, trireme: 2 },
     trips: { ...s.trips, syros: 3 },
     ...extra,
   });
@@ -74,7 +76,7 @@ describe("le temps", () => {
     expect(atSea.voyages).toHaveLength(2);
     let war = settleColony(fort(), "syros", 0);
     war = train(train(war, "hoplite", 5, 0), "trireme", 1, 0);
-    war = attack(war, { hoplite: 12, archer: 4, trireme: 2 }, 0);
+    war = attack(war, { hoplite: 12, archer: 4, rider: 0, trireme: 2 }, 0);
     expect(war).toMatchObject({ training: [{ count: 5 }, { count: 1 }], expedition: { level: 1 } });
     expect(war.raidAt).toBeGreaterThan(0);
     for (const start of [
@@ -294,15 +296,35 @@ describe("la guerre", () => {
 
   it("une expédition ramène le butin et découvre un repaire plus fort", () => {
     const s = fort();
-    expect(attack(s, { hoplite: 5, archer: 0, trireme: 0 }, 0)).toBe(s);
-    const out = attack(s, { hoplite: 99, archer: 99, trireme: 99 }, 0);
-    expect(out.expedition!.army).toEqual({ hoplite: 12, archer: 4, trireme: 2 });
-    expect(attack(out, { hoplite: 0, archer: 4, trireme: 1 }, 0)).toBe(out);
-    const back = advance(out, out.expedition!.returns);
+    expect(attack(s, { hoplite: 5, archer: 0, rider: 0, trireme: 0 }, 0)).toBe(s);
+    const out = attack(s, { hoplite: 99, archer: 99, rider: 0, trireme: 99 }, 0);
+    expect(out.expedition!.army).toEqual({ hoplite: 12, archer: 4, rider: 0, trireme: 2 });
+    expect(attack(out, { hoplite: 0, archer: 4, rider: 0, trireme: 1 }, 0)).toBe(out);
+    // The battle waits for its general, a month if need be.
+    const there = advance(out, out.expedition!.strikes);
+    expect(there.expedition!.battle).not.toBeNull();
+    const month = advance(out, 720 * HOUR);
+    expect(month.expedition).toEqual(there.expedition);
+    const after = delegate(there, there.expedition!.strikes);
+    expect(after.expedition).toMatchObject({ battle: null, fought: true, returns: 2 * out.expedition!.strikes });
+    const back = advance(after, after.expedition!.returns);
     expect(back.expedition).toBeNull();
     expect(back.lair).toBe(2);
     expect(back.stocks.marble).toBe(130);
-    expect(back.army.trireme + back.reports[0].lost.trireme).toBe(2);
+    expect(back.army.trireme).toBe(2);
+    expect(back.army.hoplite + back.reports[0].lost.hoplite).toBe(12);
+  });
+
+  it("une retraite ramène les survivants et laisse le repaire", () => {
+    const out = attack(fort(), { hoplite: 12, archer: 4, rider: 0, trireme: 2 }, 0);
+    const { strikes } = out.expedition!;
+    const there = advance(out, strikes);
+    const back = fight(there, { ...there.expedition!.battle!, over: "lost" }, strikes);
+    expect(back.lair).toBe(1);
+    expect(back.reports[0]).toMatchObject({ kind: "lair", won: false, goods: {} });
+    expect(advance(back, 2 * strikes).army).toEqual(fort().army);
+    // No battle, nothing to order.
+    expect(fight(back, there.expedition!.battle!, strikes)).toBe(back);
   });
 
   it("suit une horloge corrigée", () => {

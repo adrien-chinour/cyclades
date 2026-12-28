@@ -135,7 +135,7 @@ export const GOALS: readonly Goal[] = [
   level("shipyard", 1, "Les trières défendent la baie et portent tes soldats.", { sulphur: 80, wood: 800 }),
   {
     text: "Prendre un repaire de pirates",
-    hint: "Une trière porte huit soldats.",
+    hint: "Ajoute quelques archers à tes hoplites. Une trière porte huit soldats.",
     now: (s) => s.lair - 1,
     target: 1,
     reward: { crystal: 80, marble: 80 },
@@ -184,7 +184,7 @@ export const GOALS: readonly Goal[] = [
   },
   {
     text: "Prendre 8 repaires de pirates",
-    hint: "Hoplites et archers en nombre égal frappent le plus fort.",
+    hint: "Regarde qui t’attend avant de choisir tes soldats.",
     now: (s) => s.lair - 1,
     target: 8,
     reward: { gold: 8000, sulphur: 1500 },

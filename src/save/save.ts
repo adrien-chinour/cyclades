@@ -2,10 +2,11 @@ import { costOf, type Cost } from "../data/balance.ts";
 import { newGame, type GameState, type Site } from "../game/state.ts";
 import { NEW_GOALS, WAR_GOALS } from "../game/goals.ts";
 import { beckon } from "../game/visitors.ts";
+import { NO_ARMY } from "../data/war.ts";
 import { shift } from "../game/advance.ts";
 
 export const SAVE_KEY = "cyclades.save";
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type Doc = { v: number; savedAt: number; state: unknown };
@@ -80,6 +81,16 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
   },
   7: adding(7, "wonder"),
   8: adding(8, "site", "lineage"),
+  // Riders, and lairs fought turn by turn: an expedition on its way will find its battle waiting.
+  9: (old) => {
+    const s = old as GameState;
+    return {
+      ...s,
+      army: { ...NO_ARMY, ...s.army },
+      expedition: s.expedition && { ...s.expedition, army: { ...NO_ARMY, ...s.expedition.army }, battle: null },
+      reports: s.reports.map((r) => ({ ...r, lost: { ...NO_ARMY, ...r.lost } })),
+    };
+  },
 };
 
 export interface Loaded {

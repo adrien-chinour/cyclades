@@ -39,7 +39,8 @@ function nextEvent(s: GameState, e: Economy): Event {
     if (s.colonies[island].ends) offer({ at: s.colonies[island].ends, what: "colony", island });
   for (const batch of s.training) offer({ at: batch.ends, what: "trained" });
   if (s.raidAt) offer({ at: s.raidAt, what: "raid" });
-  if (s.expedition)
+  // Off the lair the ships wait: the battle has no hour.
+  if (s.expedition && !s.expedition.battle)
     offer(
       s.expedition.fought ? { at: s.expedition.returns, what: "home" } : { at: s.expedition.strikes, what: "assault" },
     );
@@ -102,7 +103,7 @@ function apply(s: GameState, event: Event, e: Economy): void {
     const [batch] = s.training.splice(i, 1);
     s.army[batch.unit] += batch.count;
   } else if (event.what === "raid") raid(s, event.at, e.paid);
-  else if (event.what === "assault") assault(s, event.at, e.paid);
+  else if (event.what === "assault") assault(s, e.paid);
   else if (event.what === "landfall") landfall(s);
   else if (event.what === "berth") berth(s);
   else if (event.what === "visitor") moor(s, event.at);

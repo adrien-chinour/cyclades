@@ -6,7 +6,9 @@ import { BRANCHES } from "./data/research.ts";
 import { ageAt, GODS } from "./data/ages.ts";
 import { RELICS, STOPS } from "./data/odyssey.ts";
 import { advance } from "./game/advance.ts";
-import { UNITS } from "./data/war.ts";
+import { lairLoot, UNITS } from "./data/war.ts";
+import { perksFor } from "./game/perks.ts";
+import { BattleScreen } from "./battle.tsx";
 import {
   answer,
   assign,
@@ -14,6 +16,8 @@ import {
   build,
   cancel,
   claim,
+  delegate,
+  fight,
   exhibit,
   greetAge,
   honour,
@@ -34,7 +38,7 @@ import { STAGES, WONDER_SLOT } from "./data/wonder.ts";
 import { visitOf } from "./data/visitors.ts";
 import { outcome } from "./game/visitors.ts";
 import { useSite } from "./data/relief.ts";
-import { eldersOnMap, newGame, slotOf, type GameState } from "./game/state.ts";
+import { eldersOnMap, newGame, slotOf, type Expedition, type GameState } from "./game/state.ts";
 import type { Place, Route } from "./render/archipelago.ts";
 import type { Hour } from "./render/light.ts";
 import { Portraits } from "./render/portraits.ts";
@@ -42,18 +46,25 @@ import { CityView, type Tiers } from "./render/view.ts";
 import { load, newer, readDoc, save, SAVE_KEY, SAVE_VERSION } from "./save/save.ts";
 import { CloudSync } from "./save/sync.ts";
 import { App, AWAY, type Absence, type Light, type Screen, type UiActions, type UiState } from "./ui/app.tsx";
-import { usePortraits } from "./ui/parts.tsx";
+import { scaleCost, usePortraits } from "./ui/parts.tsx";
 import { fly } from "./ui/flights.ts";
 import { IslandNames, Plaques } from "./ui/plaques.ts";
 import { motion } from "./ui/motion.ts";
 import { play } from "./ui/sound.ts";
 import { amount, RESOURCE_NAMES } from "./ui/format.ts";
 import "./ui/style.css";
+import "./ui/battle.css";
 
 declare global {
   interface Window {
     /** Debugging handle, used by scripts/essai. */
-    cyclades: { view: CityView; readonly game: GameState; select(id: string | null): void; go(screen: Screen): void };
+    cyclades: {
+      view: CityView;
+      readonly game: GameState;
+      readonly battle: BattleScreen | null;
+      select(id: string | null): void;
+      go(screen: Screen): void;
+    };
   }
 }
 
@@ -61,6 +72,10 @@ const LIGHT_KEY = "cyclades.light";
 const canvas = document.querySelector<HTMLCanvasElement>("#world")!;
 const ui = document.querySelector<HTMLElement>("#ui")!;
 const touch = window.matchMedia("(pointer: coarse)").matches;
+
+const field = document.querySelector<HTMLElement>("#battle")!;
+/** The battle being fought on the screen. */
+let battle: BattleScreen | null = null;
 
 const portraits = new Portraits();
 usePortraits(portraits);
@@ -152,6 +167,8 @@ const cloud = new CloudSync(
       const now = Date.now();
       const loaded = readDoc(doc, now);
       if (!loaded) return false;
+      // Whatever was fought here belongs to the other game.
+      leaveBattle();
       state.game = advance(loaded.state, now);
       state.now = now;
       state.absence = absence(loaded.state, loaded.savedAt ?? now, state.game, now);
@@ -264,6 +281,10 @@ function tick(): boolean {
       play("done");
       tell("Le navire est revenu de la brume");
     }
+    if (state.game.expedition?.battle && !before.expedition?.battle) {
+      play("done");
+      tell("Tes troupes sont devant le repaire : à toi de commander");
+    }
     for (const r of state.game.reports.filter((r) => r.at > since)) {
       play(r.won ? "done" : "cancel");
       if (r.kind === "raid") tell(r.won ? "Raid repoussé !" : "Les pirates ont pillé la cité");
@@ -344,6 +365,22 @@ const actions: UiActions = {
     // The whole map, to see the ships leave.
     chooseIsland(null);
   },
+  command() {
+    const trip = state.game.expedition;
+    if (!trip?.battle || battle) return;
+    const loot = scaleCost(lairLoot(trip.level), perksFor(state.game).loot);
+    play("tap");
+    battle = new BattleScreen(field, trip.battle, {
+      level: trip.level,
+      loot,
+      save: (next) => act((game, now) => fight(game, next, now)),
+      close() {
+        leaveBattle();
+        refresh();
+      },
+    });
+  },
+  delegate: () => act(delegate),
   honour(god) {
     act((game, now) => honour(game, god, now));
     if (state.game.god !== god) return;
@@ -462,12 +499,18 @@ const actions: UiActions = {
     refresh();
   },
   restart() {
+    leaveBattle();
     state.selected = state.island = state.talk = null;
     go("city");
     cloud.forget();
     act((_, now) => newGame(now));
   },
 };
+
+function leaveBattle(): void {
+  battle?.close();
+  battle = null;
+}
 
 function go(screen: Screen): void {
   if (screen === state.screen) return;
@@ -535,6 +578,7 @@ canvas.addEventListener("pointerleave", () => {
 });
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  if (battle) return battle.escape();
   if (state.absence) actions.closeAbsence();
   else if (ageAt(state.game.levels.palace) > state.game.age) actions.greetAge();
   else if (state.founding) actions.closeFounding();
@@ -543,7 +587,10 @@ window.addEventListener("keydown", (e) => {
   else if (state.screen !== "city") go("city");
   else choose(null);
 });
-window.addEventListener("resize", () => view.resize());
+window.addEventListener("resize", () => {
+  view.resize();
+  battle?.resize();
+});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     store();
@@ -562,6 +609,7 @@ setInterval(() => {
 window.addEventListener("storage", (e) => {
   const loaded = e.key === SAVE_KEY ? newer(localStorage, known, Date.now()) : null;
   if (!loaded) return;
+  leaveBattle();
   state.game = loaded.state;
   known = loaded.savedAt!;
 });
@@ -575,11 +623,17 @@ function mistRoute(trip: GameState["odyssey"]): Route[] {
     : [{ to: "mist", leaves: trip.leaves - way, returns: trip.arrives }];
 }
 
+/** While the battle waits, the ships lie off the lair. */
+const lairRoute = ({ battle: waiting, leaves, strikes, returns }: Expedition): Route => {
+  const way = strikes - leaves;
+  return waiting ? { to: "lair", leaves: state.now - way, returns: state.now + way } : { to: "lair", leaves, returns };
+};
+
 /** Every ship at sea, ours and those of the expedition. */
 const routes = ({ voyages, expedition, odyssey }: GameState): Route[] => [
   ...mistRoute(odyssey),
   ...voyages.map((v) => ({ to: v.island, leaves: v.leaves, returns: v.returns })),
-  ...(expedition ? [{ to: "lair" as const, leaves: expedition.leaves, returns: expedition.returns }] : []),
+  ...(expedition ? [lairRoute(expedition)] : []),
 ];
 
 let last = 0;
@@ -598,7 +652,8 @@ function loop(now: number): void {
     saved = now;
     store();
   }
-  view.frame(clock, dt, routes(state.game), state.now);
+  if (battle) battle.frame(dt);
+  else view.frame(clock, dt, routes(state.game), state.now);
   if (state.screen === "city") plaques.place();
   names.place();
   requestAnimationFrame(loop);
@@ -608,6 +663,9 @@ window.cyclades = {
   view,
   get game() {
     return state.game;
+  },
+  get battle() {
+    return battle;
   },
   select: (id) => choose(view.slot(id)),
   go,

@@ -2,13 +2,14 @@ import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { clamp, lerp, smoothstep } from "../core/math.ts";
 import { mulberry32 } from "../core/rng.ts";
-import { CELLS, colOf, FIELDS, rowOf, type Kind } from "../data/tactics.ts";
+import { CELLS, colOf, rowOf, TERRAINS, type Kind } from "../data/tactics.ts";
 import { wobble } from "../data/relief.ts";
 import { present, soldiers, type Battle, type Happening, type Side, type Troop } from "../game/tactics.ts";
 import { C, dispose, flicker, foliage, geometry, Model, paint } from "./kit.ts";
 import { boat } from "./life.ts";
 import { Daylight } from "./light.ts";
 import { PLANTS } from "./nature.ts";
+import { wind } from "./wind.ts";
 import { buildSea, swell, type Sea } from "./sea.ts";
 
 /** The beach where a turn-based battle is fought. Shows the battle it is given and plays what happens. */
@@ -34,9 +35,11 @@ const COLORS: Record<Side, { cloth: number; plume: number; shield: number; metal
   us: { cloth: C.lime, plume: C.aegean, shield: C.aegean, metal: C.gold },
   them: { cloth: 0x4a3a3c, plume: C.crimson, shield: C.crimson, metal: 0x6f6a66 },
 };
-/** Most figures drawn for a group: one for every two soldiers. */
+/** Figures of a full group; a few more fit. */
 const FIGURES = 12;
-const PER_FIGURE = 2;
+/** One for every two soldiers, fewer in large groups; the last soldier is still seen. */
+const figuresFor = (left: number, start: number): number =>
+  Math.min(FIGURES + 3, Math.ceil(left / Math.max(2, start / (FIGURES + 3))));
 
 function body(m: Model, side: Side, at = 0): void {
   const c = COLORS[side];
@@ -117,6 +120,8 @@ interface Squad {
   x: number;
   z: number;
   turn: number;
+  /** Soldiers at the start. */
+  start: number;
   /** Figures standing, and for those that fell, when. */
   shown: number;
   fell: (number | null)[];
@@ -181,7 +186,6 @@ export class BattleView {
       zoomSpeed: 0.7,
     });
     this.resize();
-    addEventListener("resize", () => this.resize());
   }
 
   private base(x: number, z: number): number {
@@ -206,7 +210,7 @@ export class BattleView {
   private open(index: number): void {
     if (this.field === index) return;
     this.field = index;
-    const { hills, rocks, hour } = FIELDS[index];
+    const { hills, rocks, hour } = TERRAINS[index];
     this.hills = hills;
     if (this.world) {
       this.scene.remove(this.world);
@@ -390,7 +394,15 @@ export class BattleView {
     return m.build();
   }
 
-  private resize(): void {
+  dispose(): void {
+    this.controls.dispose();
+    if (this.world) dispose(this.world);
+    for (const s of this.squads.values()) s.mesh.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+
+  resize(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -414,7 +426,7 @@ export class BattleView {
 
   /** Puts everyone in place at once. */
   show(b: Battle): void {
-    this.open(b.field);
+    this.open(b.terrain);
     for (const s of this.squads.values()) {
       this.scene.remove(s.mesh, s.hit);
       s.mesh.dispose();
@@ -448,6 +460,7 @@ export class BattleView {
       x,
       z,
       turn: t.side === "us" ? Math.PI : 0,
+      start: t.start,
       shown,
       fell: Array.from({ length: FIGURES + 3 }, () => null),
       marching: false,
@@ -465,7 +478,7 @@ export class BattleView {
   }
 
   private figures(t: Troop): number {
-    return clamp(Math.ceil(soldiers(t) / PER_FIGURE), 0, FIGURES + 3);
+    return figuresFor(soldiers(t), t.start);
   }
 
   mark(marks: ReadonlyMap<number, Mark>): void {
@@ -526,7 +539,7 @@ export class BattleView {
   }
 
   private drop(s: Squad, left: number): void {
-    const now = clamp(Math.ceil(left / PER_FIGURE), 0, FIGURES + 3);
+    const now = figuresFor(left, s.start);
     for (let i = now; i < s.shown; i++) s.fell[i] = this.t + (i % 4) * 0.05;
     s.shown = now;
   }
@@ -606,7 +619,7 @@ export class BattleView {
       return true;
     });
     if (!this.calm) {
-      this.sea.time.value = t;
+      this.sea.time.value = wind.time.value = t;
       flicker(t);
       for (const s of this.ships) {
         s.position.y = swell(s.position.x, s.position.z, t) * 2 + 0.05;

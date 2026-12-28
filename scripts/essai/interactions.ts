@@ -127,7 +127,7 @@ assert.equal((await game()).training[0].unit, "hoplite");
 await page.click('button:text-is("Attaquer le repaire")');
 assert.equal((await game()).expedition?.army.trireme, 2);
 await page.click('.island-name:text-is("Repaire")');
-assert.match((await page.textContent(".army"))!, /Assaut du repaire 1/);
+assert.match((await page.textContent(".army"))!, /Arrivée au repaire 1/);
 await page.keyboard.press("Escape");
 
 await page.click('button[aria-label="Menu"]');

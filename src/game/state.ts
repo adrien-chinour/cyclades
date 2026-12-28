@@ -6,6 +6,7 @@ import type { Branch } from "../data/research.ts";
 import type { Heading, RelicId } from "../data/odyssey.ts";
 import type { HeritageId } from "../data/sites.ts";
 import type { SequelId, VisitId } from "../data/visitors.ts";
+import type { Battle } from "./tactics.ts";
 import { NO_ARMY, type Army, type Unit } from "../data/war.ts";
 
 export interface Site {
@@ -47,6 +48,8 @@ export interface Expedition {
   leaves: number;
   strikes: number;
   returns: number;
+  /** The battle under way at the lair, waiting for orders. */
+  battle: Battle | null;
   /** Known once the battle is over. */
   fought: boolean;
   loot: Cost;
@@ -57,7 +60,7 @@ export interface Report {
   kind: "raid" | "lair";
   level: number;
   won: boolean;
-  /** Land forces that met. */
+  /** Land forces that met; at a lair, soldiers. */
   ours: number;
   theirs: number;
   lost: Army;

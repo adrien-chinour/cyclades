@@ -4,7 +4,7 @@ import {
   CLUMSY,
   COVER,
   distance,
-  FIELDS,
+  GROUPS,
   GUARD,
   HILL_RANGE,
   KINDS,
@@ -13,8 +13,10 @@ import {
   NEIGHBOURS,
   STRONG,
   WEAK,
-  type Field,
+  TERRAINS,
+  type Band,
   type Kind,
+  type Terrain,
 } from "../data/tactics.ts";
 
 /** Rules of a turn-based battle. Pure: every order returns a new battle and what happened, in order. */
@@ -42,7 +44,12 @@ export interface Troop {
   lands: number;
 }
 export interface Battle {
-  field: number;
+  /** Index in TERRAINS. */
+  terrain: number;
+  /** The groups are ashore; before that they can still change places. */
+  landed: boolean;
+  /** What discoveries, relics and unpaid wages make of our blows. */
+  power: number;
   turn: number;
   side: Side;
   troops: Troop[];
@@ -59,16 +66,43 @@ export interface Result {
   happened: Happening[];
 }
 
-export const fieldOf = (b: Battle): Field => FIELDS[b.field];
+export const fieldOf = (b: Battle): Terrain => TERRAINS[b.terrain];
 export const soldiers = (t: Troop): number => Math.ceil(t.health / KINDS[t.kind].health - 1e-6);
 export const present = (b: Battle, side?: Side): Troop[] =>
   b.troops.filter((t) => t.health > 0 && t.lands <= b.turn && (!side || t.side === side));
 export const troopAt = (b: Battle, at: number): Troop | undefined => present(b).find((t) => t.at === at);
 const byId = (b: Battle, id: number): Troop => b.troops.find((t) => t.id === id)!;
 
-export function newBattle(index: number, army: readonly Kind[]): Battle {
-  const field = FIELDS[index];
-  const troop = (id: number, side: Side, kind: Kind, count: number, at: number): Troop => ({
+export interface Muster {
+  kind: Kind;
+  count: number;
+}
+
+const KIND_ORDER: readonly Kind[] = ["hoplite", "archer", "rider"];
+/** Splits an army into groups of about the same size, at most five. */
+export function muster(army: Record<Kind, number>): Muster[] {
+  const kinds = KIND_ORDER.filter((k) => army[k] > 0);
+  const total = kinds.reduce((sum, k) => sum + army[k], 0);
+  const wanted = Math.min(total, GROUPS, Math.max(kinds.length, Math.round(total / 4)));
+  const split = new Map(kinds.map((k) => [k, 1]));
+  for (let n = kinds.length; n < wanted; n++) {
+    const largest = kinds.reduce((x, y) => (army[y] / split.get(y)! > army[x] / split.get(x)! ? y : x));
+    split.set(largest, split.get(largest)! + 1);
+  }
+  return kinds.flatMap((kind) => {
+    const n = split.get(kind)!;
+    return Array.from({ length: n }, (_, i) => ({ kind, count: Math.floor((army[kind] + i) / n) }));
+  });
+}
+
+/** `ashore`: groups that land on the first turn; the others follow on the second. */
+export function newBattle(
+  terrain: number,
+  ours: readonly Muster[],
+  theirs: readonly Band[],
+  { power = 1, ashore = GROUPS }: { power?: number; ashore?: number } = {},
+): Battle {
+  const troop = (id: number, side: Side, { kind, count }: Muster, at: number): Troop => ({
     id,
     side,
     kind,
@@ -84,19 +118,32 @@ export function newBattle(index: number, army: readonly Kind[]): Battle {
     lands: 1,
   });
   return {
-    field: index,
+    terrain,
+    landed: false,
+    power,
     turn: 1,
     side: "us",
     troops: [
-      ...army.map((kind, i) => ({
-        ...troop(i, "us", kind, field.size, LANDING[i]),
-        lands: i < field.landing ? 1 : 2,
-      })),
-      ...field.foes.map((f, i) => ({ ...troop(100 + i, "them", f.kind, f.count, f.at), holds: f.holds ?? false })),
+      ...ours.map((g, i) => ({ ...troop(i, "us", g, LANDING[i]), lands: i < ashore ? 1 : 2 })),
+      ...theirs.map((f, i) => ({ ...troop(100 + i, "them", f, f.at), holds: f.holds })),
     ],
     over: null,
   };
 }
+
+/** Before landing: two groups change places, and with them the turn they land on. */
+export function swap(b: Battle, one: number, other: number): Battle {
+  const [x, y] = [byId(b, one), byId(b, other)];
+  if (b.landed || x.side !== "us" || y.side !== "us") return b;
+  return edit(
+    b,
+    new Map([
+      [one, { at: y.at, lands: y.lands }],
+      [other, { at: x.at, lands: x.lands }],
+    ]),
+  );
+}
+export const land = (b: Battle): Battle => ({ ...b, landed: true });
 
 /** Cells a group can walk to, with the way there. Its own cell is included. */
 export function reach(b: Battle, t: Troop): Map<number, number[]> {
@@ -134,6 +181,7 @@ export const matchup = (a: Kind, b: Kind): number => (KINDS[a].beats === b ? STR
 
 function damage(b: Battle, from: Troop, to: Troop, shot: boolean): number {
   let d = soldiers(from) * KINDS[from.kind].damage * matchup(from.kind, to.kind);
+  if (from.side === "us") d *= b.power;
   if (from.kind === "archer" && !shot) d *= CLUMSY;
   if (from.kind === "rider") d *= 1 + CHARGE * from.steps;
   if (onHill(b, to.at)) d *= COVER;
@@ -357,7 +405,7 @@ export function autoStep(b: Battle): Result {
 
 /** The whole battle, both sides played by the machine. */
 export function autoPlay(b: Battle): Battle {
-  let now = b;
+  let now = land(b);
   for (let i = 0; i < 1000 && !now.over; i++) now = autoStep(now).battle;
   return now;
 }
@@ -365,3 +413,10 @@ export function autoPlay(b: Battle): Battle {
 /** Soldiers a side has lost. */
 export const fallen = (b: Battle, side: Side): number =>
   b.troops.filter((t) => t.side === side).reduce((n, t) => n + t.start - Math.max(0, soldiers(t)), 0);
+
+/** Soldiers of ours still standing, by kind. */
+export function survivors(b: Battle): Record<Kind, number> {
+  const left: Record<Kind, number> = { hoplite: 0, archer: 0, rider: 0 };
+  for (const t of b.troops) if (t.side === "us") left[t.kind] += Math.max(0, soldiers(t));
+  return left;
+}
