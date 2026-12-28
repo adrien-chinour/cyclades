@@ -1,14 +1,17 @@
 import * as THREE from "three";
 import type { Resource } from "../data/balance.ts";
 import type { BuildingKind, Tier } from "../data/city.ts";
+import type { RelicId } from "../data/odyssey.ts";
 import type { Unit } from "../data/war.ts";
 import { buildBuilding } from "./buildings.ts";
 import { C, dispose, Model } from "./kit.ts";
+import { RELIC_MODELS } from "./relics.ts";
 import { wind } from "./wind.ts";
 
-export type Token = Resource | Unit | "people" | "joy";
+export type Token = Resource | Unit | RelicId | "people" | "joy";
 
 const TOKENS: Record<Token, (m: Model) => void> = {
+  ...RELIC_MODELS,
   wood(m) {
     for (const [y, z] of [
       [0.3, -0.33],

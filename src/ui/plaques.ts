@@ -2,6 +2,7 @@ import { BUILDINGS, SLOTS, type BuildingKind, type Slot } from "../data/city.ts"
 import { offer } from "../game/commands.ts";
 import type { GameState } from "../game/state.ts";
 import { ISLANDS } from "../data/archipelago.ts";
+import { ODYSSEY_FROM } from "../data/odyssey.ts";
 import { PLACE_IDS, type Place } from "../render/archipelago.ts";
 import type { CityView } from "../render/view.ts";
 
@@ -52,7 +53,7 @@ export class Plaques {
 }
 
 const nameOf = (place: Place): string =>
-  place === "home" ? "Ta cité" : place === "lair" ? "Repaire" : ISLANDS[place].name;
+  place === "home" ? "Ta cité" : place === "lair" ? "Repaire" : place === "mist" ? "La brume" : ISLANDS[place].name;
 
 /** Names of the islands on the map. */
 export class IslandNames {
@@ -78,10 +79,15 @@ export class IslandNames {
     for (const { place, el } of this.items) {
       el.classList.toggle(
         "far",
-        place === "lair" ? !game.levels.shipyard : place !== "home" && game.levels.harbor < ISLANDS[place].harbor,
+        place === "lair"
+          ? !game.levels.shipyard
+          : place === "mist"
+            ? game.levels.palace < ODYSSEY_FROM
+            : place !== "home" && game.levels.harbor < ISLANDS[place].harbor,
       );
       el.classList.toggle("open", place === shown);
-      const level = place !== "home" && place !== "lair" ? game.colonies[place].level : 0;
+      el.classList.toggle("calls", place === "mist" && game.odyssey?.phase === "stop");
+      const level = place !== "home" && place !== "lair" && place !== "mist" ? game.colonies[place].level : 0;
       const text = `${nameOf(place)}${level ? ` · ${level}` : ""}`;
       if (el.textContent !== text) el.textContent = text;
     }

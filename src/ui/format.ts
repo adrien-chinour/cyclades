@@ -69,7 +69,7 @@ export function refusalText(offer: Offer, rates: Record<Resource, number>): stri
 }
 
 /** What to do about missing goods: wait, or fetch them. */
-function shortText(missing: Partial<Record<Resource, number>>, rates: Record<Resource, number>): string {
+export function shortText(missing: Partial<Record<Resource, number>>, rates: Record<Resource, number>): string {
   let wait = 0;
   for (const [r, lack] of Object.entries(missing) as [Resource, number][])
     wait = Math.max(wait, rates[r] > 0 ? (lack / rates[r]) * HOUR : Infinity);

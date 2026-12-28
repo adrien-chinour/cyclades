@@ -1,6 +1,5 @@
 import { mulberry32 } from "../core/rng.ts";
 import type { Cost, Resource } from "../data/balance.ts";
-import { perksOf } from "../data/research.ts";
 import {
   battle,
   forceOf,
@@ -18,6 +17,7 @@ import {
   type Army,
   type Force,
 } from "../data/war.ts";
+import { perksFor } from "./perks.ts";
 import type { GameState, Report } from "./state.ts";
 
 const HOUR = 3_600_000;
@@ -35,7 +35,7 @@ const morale = (paid: number): number => 0.5 + 0.5 * paid;
 
 /** Strength of an army that attacks. */
 export const strength = (s: GameState, army: Army, paid: number): Force =>
-  scaled(forceOf(army), perksOf(s.research).power * morale(paid));
+  scaled(forceOf(army), perksFor(s).power * morale(paid));
 
 /** Strength of the city if it were attacked now. */
 export function defence(s: GameState, paid: number): Force {
@@ -98,7 +98,7 @@ export function assault(s: GameState, at: number, paid: number): void {
   const goods: Cost = {};
   if (result.won) {
     for (const [r, n] of Object.entries(lairLoot(trip.level)) as [Resource, number][])
-      goods[r] = Math.round(n * perksOf(s.research).loot);
+      goods[r] = Math.round(n * perksFor(s).loot);
     s.lair = Math.min(LAIR_MAX + 1, trip.level + 1);
   }
   const lost = decimate(trip.army, result.attackerLoss);

@@ -4,6 +4,7 @@ import { clamp } from "../core/math.ts";
 import { heightAt } from "../data/relief.ts";
 import type { IslandId } from "../data/archipelago.ts";
 import { ArchipelagoView, type Place, type Route } from "./archipelago.ts";
+import type { RelicId } from "../data/odyssey.ts";
 import { SLOTS, type BuildingKind, type Slot, type Tier } from "../data/city.ts";
 import { buildBuilding, buildScaffold, house } from "./buildings.ts";
 import { C, dispose, flicker, Model } from "./kit.ts";
@@ -13,6 +14,7 @@ import { buildNature } from "./nature.ts";
 import { buildFarIslands, buildSea, type Sea } from "./sea.ts";
 import { houseSpots, type Ground, type Spot } from "./settle.ts";
 import { Petals } from "./petals.ts";
+import { RELIC_MODELS } from "./relics.ts";
 import { Puffs, type Source } from "./puffs.ts";
 import { wind } from "./wind.ts";
 import { buildStreets, buildTerrain, groundProbe } from "./terrain.ts";
@@ -48,6 +50,7 @@ export class CityView {
   private readonly petals = new Petals();
   private readonly puffs = new Puffs();
   private airs = "";
+  private relics: { key: string; root: THREE.Group } | null = null;
   private readonly canvas: HTMLCanvasElement;
   private hour: Hour = "matin";
   /** Built on the first visit. */
@@ -260,6 +263,31 @@ export class CityView {
     for (const spot of this.spots.slice(0, houses).filter((_, i) => i % 5 === 1))
       sources.push({ x: spot.x, y: spot.y + 1.7, z: spot.z, kind: "smoke" });
     this.puffs.set(sources);
+  }
+
+  /** The relics on show, on pedestals along the front of the square. */
+  setRelics(ids: readonly RelicId[]): void {
+    const key = ids.join();
+    if ((this.relics?.key ?? "") === key) return;
+    if (this.relics) this.drop(this.relics.root);
+    this.relics = null;
+    if (!ids.length) return;
+    const square = SLOTS.find((s) => s.id === "agora")!;
+    const m = new Model(90);
+    for (const [i, id] of ids.entries()) {
+      const a = [-0.62, 0.62, 0][i];
+      m.group({ at: [Math.sin(a) * 4.3, 0.1, Math.cos(a) * 4.3], rot: [0, a * 0.5, 0] }, () => {
+        m.box(0.8, 0.22, 0.8, C.marble);
+        m.box(0.58, 0.85, 0.58, C.marble, [0, 0.22, 0]);
+        m.box(0.7, 0.1, 0.7, C.aegean, [0, 1.07, 0]);
+        m.group({ at: [0, 1.17, 0], scale: [0.5, 0.5, 0.5] }, () => RELIC_MODELS[id](m));
+      });
+    }
+    const root = m.build();
+    root.position.set(square.x, square.y, square.z);
+    this.scene.add(root);
+    this.relics = { key, root };
+    this.rising.set(root, 0);
   }
 
   /** The pirates' ship shows on the map while a raid is on its way. */

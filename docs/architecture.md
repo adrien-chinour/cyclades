@@ -6,6 +6,7 @@
 src/
   core/      maths, générateur aléatoire à graine
   data/      contenu typé : bâtiments, emplacements, rues (city.ts), chiffres du jeu (balance.ts), relief (relief.ts),
+             odyssées et reliques (odyssey.ts),
              recherches (research.ts), îles et échanges (archipelago.ts)
   game/      simulation : état, économie, avance du temps, commandes, objectifs (goals.ts), joueur automatique (bot.ts)
   save/      sauvegarde locale versionnée, migrations, sauvegarde en ligne (cloud.ts, sync.ts, protocol.ts)
@@ -26,6 +27,7 @@ le modifient que par des commandes.
   ou perdu, réserve de vin ou d'or vide, retour de navire. Entre deux événements, tout évolue en ligne droite.
 - L'état n'est réécrit qu'aux événements et aux commandes : `at` date ces valeurs, `stockAt` lit une réserve à un instant
   donné. Une longue absence et mille petits pas donnent donc le même état, au bit près ; un test le vérifie.
+- `perksFor` (`game/perks.ts`) additionne tous les bonus de la cité, d'où qu'ils viennent : les règles ne lisent que lui.
 - Une règle qui change un débit doit créer un événement, sinon cette égalité se perd.
 - Les commandes (`game/commands.ts`) rendent un nouvel état, inchangé quand elles sont refusées ; `offer` donne le prix,
   la durée et la raison du refus.

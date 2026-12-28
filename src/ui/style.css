@@ -1030,6 +1030,115 @@ h3 small {
   border-top: 1px solid var(--line);
 }
 
+/* The mist: stops, headings and relics */
+.stops {
+  display: flex;
+  align-items: center;
+  margin: 10px 0 16px;
+}
+.stops li {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  background: var(--raise-2);
+}
+.stops li::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ground);
+  box-shadow: inset 0 0 0 2px var(--raise-2);
+}
+.stops .got,
+.stops .got::after {
+  background: var(--clay);
+  box-shadow: none;
+}
+.stops .next::after {
+  box-shadow: inset 0 0 0 2px var(--clay);
+}
+.mist .cost {
+  margin-top: 14px;
+}
+.mist .cost > span:first-child {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.mist .cost .price {
+  color: var(--ink);
+  font-size: 15px;
+}
+.mist h3 {
+  margin-top: 10px;
+}
+.relic-found {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--raise);
+}
+.body .relic-found {
+  color: var(--ink);
+}
+.relic-found .token {
+  width: 48px;
+  height: 48px;
+}
+.relic-found small,
+.headings small,
+.relics small {
+  display: block;
+  font-weight: 400;
+  font-size: 13px;
+}
+.relic-found small,
+.headings .plain small,
+.relics small {
+  color: var(--soft);
+}
+.headings {
+  display: grid;
+  gap: 8px;
+}
+.headings .plain {
+  display: block;
+  padding: 8px 14px 10px;
+  line-height: 1.35;
+}
+.relics {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.relics .plain {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 5px 12px;
+  line-height: 1.25;
+}
+.relics .token {
+  width: 40px;
+  height: 40px;
+}
+.relics [aria-pressed="true"] {
+  background: var(--raise-2);
+  box-shadow: inset 0 0 0 2px var(--clay);
+}
+.island-name.calls {
+  background: var(--clay);
+  color: var(--on-clay);
+}
+
 /* Marks over the world */
 .plaque,
 .island-name {
@@ -1384,6 +1493,7 @@ h3 small {
   }
 }
 .goal.done .act,
+.island-name.calls,
 .plaque.ready {
   animation: call 2.4s ease-out infinite;
 }
@@ -1427,7 +1537,7 @@ figure > img {
     opacity: 0;
   }
 }
-:root:not([data-motion="full"]) :is(#ui, #plaques) * {
+:root:not([data-motion="full"]) :is(#ui, #plaques, #islands) * {
   animation: none !important;
   transition: none !important;
 }

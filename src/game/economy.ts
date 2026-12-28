@@ -15,8 +15,8 @@ import {
 } from "../data/balance.ts";
 import { ISLAND_IDS, ISLANDS } from "../data/archipelago.ts";
 import { colonyYield, corruption } from "../data/colonies.ts";
-import { perksOf } from "../data/research.ts";
 import { UNIT_IDS, UNITS } from "../data/war.ts";
+import { perksFor } from "./perks.ts";
 import type { GameState } from "./state.ts";
 
 export const HOUR = 3_600_000;
@@ -48,14 +48,14 @@ export const corruptionOf = (s: GameState, extra = 0): number => corruption(colo
 
 const upkeepOf = (s: GameState): number =>
   UNIT_IDS.reduce((sum, u) => sum + UNITS[u].upkeep * (s.army[u] + (s.expedition?.army[u] ?? 0)), 0) *
-  perksOf(s.research).upkeep;
+  perksFor(s).upkeep;
 
 const output = (s: GameState, job: Job): number =>
   (1 - corruptionOf(s)) *
   s.workers[job] *
   JOBS[job].perWorker *
   yieldBonus(s.levels[JOBS[job].building]) *
-  perksOf(s.research)[job];
+  perksFor(s)[job];
 
 /** An empty stock cannot go down: what is missing is simply not served. */
 const met = (stock: number, income: number, need: number): number =>
@@ -63,10 +63,10 @@ const met = (stock: number, income: number, need: number): number =>
 
 /** Most citizens the city can house. */
 export const roomFor = (s: GameState, palace = s.levels.palace): number =>
-  Math.round(maxPopulation(palace) * perksOf(s.research).room);
+  Math.round(maxPopulation(palace) * perksFor(s).room);
 
 export function economy(s: GameState): Economy {
-  const perks = perksOf(s.research);
+  const perks = perksFor(s);
   const idle = idleCitizens(s);
   const wine = output(s, "wine");
   const demand = tavernDemand(s.levels.tavern);

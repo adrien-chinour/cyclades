@@ -1,6 +1,7 @@
 import { ISLAND_IDS, ISLANDS, WORTH } from "../data/archipelago.ts";
 import { JOBS, MAX_LEVEL, type Job } from "../data/balance.ts";
 import type { BuildingKind } from "../data/city.ts";
+import { COLONY_TRIPS } from "../data/colonies.ts";
 import { BRANCH_IDS } from "../data/research.ts";
 import { advance } from "./advance.ts";
 import {
@@ -15,8 +16,12 @@ import {
   learn,
   maxWorkers,
   offer,
+  exhibit,
   sail,
+  setOut,
   settleColony,
+  shipsOut,
+  steerOdyssey,
   train,
 } from "./commands.ts";
 import { economy, stockAt } from "./economy.ts";
@@ -65,7 +70,7 @@ function conquer(s: GameState, now: number): GameState {
 /** Sends every idle ship for what the coming levels lack most. */
 function trade(s: GameState, now: number): GameState {
   let next = s;
-  const free = fleet(s) - s.voyages.length;
+  const free = fleet(s) - shipsOut(s);
   if (free <= 0) return s;
   const costs = ORDER.map((k) => offer(s, k, now).cost);
   const open = ISLAND_IDS.filter((k) => ISLANDS[k].harbor <= s.levels.harbor && ISLANDS[k].sells !== "wood");
@@ -74,7 +79,9 @@ function trade(s: GameState, now: number): GameState {
       const r = ISLANDS[id].sells;
       const due = costs.reduce((sum, cost) => sum + (cost[r] ?? 0), 0);
       const coming = next.voyages.reduce((sum, v) => sum + (v.resource === r ? v.amount : 0), 0);
-      return { id, value: (due - stockAt(next, r, now) - coming) * WORTH[r] };
+      const value = (due - stockAt(next, r, now) - coming) * WORTH[r];
+      // An island only takes settlers once it knows us.
+      return { id, value: value > 0 ? value : next.trips[id] < COLONY_TRIPS ? 1 : 0 };
     });
     const best = need.toSorted((a, b) => b.value - a.value)[0];
     if (!best || best.value <= 0) return next;
@@ -82,6 +89,16 @@ function trade(s: GameState, now: number): GameState {
     const gives = stockAt(next, a, now) * WORTH[a] > stockAt(next, b, now) * WORTH[b] ? a : b;
     next = sail(next, best.id, gives, deal(next, best.id, gives, now).most * 0.5, now);
   }
+  return next;
+}
+
+/** Hugs the coast for a few stops, then comes home. */
+function explore(s: GameState, now: number): GameState {
+  let next = setOut(s, now);
+  const trip = next.odyssey;
+  if (trip?.phase === "stop")
+    next = steerOdyssey(next, trip.stops < 4 ? (trip.stops < 2 ? "wild" : "calm") : null, now);
+  for (const id of next.relics) if (!next.shown.includes(id)) next = exhibit(next, id, now);
   return next;
 }
 
@@ -126,7 +143,7 @@ export function play(every: number, total: number): Run {
       if (!next) break;
       s = build(s, next.kind, now);
     }
-    s = trade(s, now);
+    s = trade(explore(s, now), now);
   }
   return { state: s, palace, goals, idle: idle / Math.max(1, visits) };
 }

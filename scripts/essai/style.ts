@@ -79,6 +79,29 @@ const war = (extra: Partial<GameState> = {}): GameState => {
     ...extra,
   };
 };
+/** Late game: a ship waits at its third stop, three relics on the square. */
+const misty = (extra: Partial<GameState> = {}): GameState => {
+  const now = Date.now();
+  return {
+    ...cityAt(11, 420),
+    goals: 23,
+    relics: ["amber", "helmet", "astrolabe", "trident", "cup"],
+    shown: ["amber", "helmet", "trident"],
+    odysseys: 6,
+    odyssey: {
+      phase: "stop",
+      heading: "wild",
+      stops: 3,
+      hold: 3000,
+      leaves: now - 3_000_000,
+      arrives: now - 60_000,
+      loot: { marble: 520, crystal: 340, gold: 1260 },
+      relics: ["scales"],
+      last: { place: 7, storm: false, found: { gold: 1260, wine: 480 }, lost: {}, relic: "scales" },
+    },
+    ...extra,
+  };
+};
 const absent = (): GameState => {
   const then = Date.now() - 9 * HOUR;
   return build(cityAt(4, 90, { at: then }), "palace", then);
@@ -125,6 +148,14 @@ const SCENES: Record<string, Scene> = {
   "mobile-armee": { game: war, screen: "army", mobile: true },
   "mobile-pirates": { game: war, mobile: true },
   "mobile-colonie": { game: war, screen: "archipelago", mobile: true, click: ".island-name:text-is('Naxos · 2')" },
+  brume: { game: misty, screen: "archipelago", click: ".island-name:text-is('La brume')" },
+  "brume-depart": {
+    game: () => misty({ odyssey: null }),
+    screen: "archipelago",
+    click: ".island-name:text-is('La brume')",
+  },
+  "agora-reliques": { game: misty, camera: [0, 1, 2, 30, 1.02, 0] },
+  "mobile-brume": { game: misty, screen: "archipelago", mobile: true, click: ".island-name:text-is('La brume')" },
   recherche: { game: working, screen: "research" },
   "mobile-archipel": { game: trading, screen: "archipelago", mobile: true, click: ".island-name:text-is('Délos')" },
   "mobile-recherche": { game: working, screen: "research", mobile: true },

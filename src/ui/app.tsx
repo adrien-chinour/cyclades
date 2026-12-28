@@ -14,15 +14,18 @@ import {
   type Resource,
 } from "../data/balance.ts";
 import { BUILDINGS, type BuildingKind, type Slot } from "../data/city.ts";
-import { BRANCH_IDS, BRANCHES, perksOf, TECH_COST, type Branch } from "../data/research.ts";
+import { BRANCH_IDS, BRANCHES, TECH_COST, type Branch } from "../data/research.ts";
 import { colonySlots, colonyYield, corruption, SETTLERS } from "../data/colonies.ts";
 import { garrison, trainingSpeed, UNIT_IDS, UNITS, WALLS, type Army, type Unit } from "../data/war.ts";
 import { clamp } from "../core/math.ts";
-import { colonyOffer, deal, fleet, holdOf, maxWorkers, offer } from "../game/commands.ts";
+import { colonyOffer, deal, fleet, holdOf, maxWorkers, offer, shipsOut } from "../game/commands.ts";
 import { capOf, colonyCount, corruptionOf, economy, HOUR, roomFor, stockAt, type Economy } from "../game/economy.ts";
 import { GOALS } from "../game/goals.ts";
+import { perksFor } from "../game/perks.ts";
 import type { GameState, Report } from "../game/state.ts";
 import type { Hour } from "../render/light.ts";
+import type { Heading, RelicId } from "../data/odyssey.ts";
+import { MistPanel, odysseyText } from "./odyssey.tsx";
 import { ArmyScreen, ReportLine, Threat, Trainer } from "./army.tsx";
 import { capital, portraits, Price, Title, TokenImage } from "./parts.tsx";
 import { formatCode } from "../save/cloud.ts";
@@ -46,6 +49,8 @@ export interface Absence {
   /** Colonies founded or grown. */
   colonies: [IslandId, number][];
   reports: Report[];
+  /** The ship in the mist reached a stop, or came home. */
+  odyssey: "stop" | "home" | null;
 }
 
 export interface UiState {
@@ -53,7 +58,7 @@ export interface UiState {
   now: number;
   screen: Screen;
   selected: Slot | null;
-  island: IslandId | null;
+  island: IslandId | "mist" | null;
   light: Light;
   absence: Absence | null;
   /** What just happened under the eyes of the player, newest last. */
@@ -73,10 +78,13 @@ export interface UiActions {
   train: (unit: Unit, count: number) => void;
   attack: (army: Army) => void;
   claim: () => void;
+  setOut: () => void;
+  steerOdyssey: (heading: Heading | null) => void;
+  exhibit: (relic: RelicId) => void;
   go: (screen: Screen) => void;
   setLight: (light: Light) => void;
   select: (kind: BuildingKind | null) => void;
-  chooseIsland: (island: IslandId | null) => void;
+  chooseIsland: (island: IslandId | "mist" | null) => void;
   /** Asks for a code to continue on another device. */
   cloudLink: () => void;
   /** Takes the city of a code; returns what went wrong, or null. */
@@ -129,7 +137,8 @@ export function App({ state, actions }: Props) {
       {screen === "city" && selected && (
         <Panel key={selected.id} slot={selected} state={state} e={e} actions={actions} />
       )}
-      {screen === "archipelago" && island && (
+      {screen === "archipelago" && island === "mist" && <MistPanel state={state} e={e} actions={actions} />}
+      {screen === "archipelago" && island && island !== "mist" && (
         <IslandPanel key={island} id={island} state={state} e={e} actions={actions} />
       )}
       {screen === "army" && <ArmyScreen state={state} e={e} actions={actions} />}
@@ -225,13 +234,13 @@ function Dock({ state, actions }: Props) {
   const science = stockAt(game, "science", now);
   const waiting: Record<Screen, number> = {
     city: 0,
-    archipelago: fleet(game) - game.voyages.length,
+    archipelago: Math.max(0, fleet(game) - shipsOut(game)) + (game.odyssey?.phase === "stop" ? 1 : 0),
     army: 0,
     research: BRANCH_IDS.filter((b) => affordable(game, b, science)).length,
   };
   const names: [Screen, string, string][] = [
     ["city", "Cité", ""],
-    ["archipelago", "Archipel", "navires à quai"],
+    ["archipelago", "Archipel", "navires prêts"],
     ["army", "Armée", ""],
     ["research", "Recherche", "découvertes possibles"],
   ];
@@ -481,9 +490,11 @@ function GoalCard({ state, actions }: Props) {
         type="button"
         class="aim"
         onClick={() =>
-          where === "research" || where === "archipelago" || where === "army"
-            ? actions.go(where)
-            : actions.select(where)
+          where === "mist"
+            ? (actions.go("archipelago"), actions.chooseIsland("mist"))
+            : where === "research" || where === "archipelago" || where === "army"
+              ? actions.go(where)
+              : actions.select(where)
         }
       >
         <b>{goal.text}</b>
@@ -561,7 +572,7 @@ function Fleet({ state, actions }: Props) {
       <h3>
         Navires{" "}
         <small>
-          {ships - game.voyages.length} à quai sur {ships}
+          {Math.max(0, ships - shipsOut(game))} à quai sur {ships}
         </small>
       </h3>
       <ol>
@@ -581,6 +592,24 @@ function Fleet({ state, actions }: Props) {
               <i style={{ transform: `scaleX(${clamp((now - v.leaves) / (v.returns - v.leaves), 0, 1)})` }} />
             </li>
           ))}
+        {game.odyssey && (
+          <li>
+            <button type="button" class="row" onClick={() => actions.chooseIsland("mist")}>
+              <TokenImage name="astrolabe" />
+              <span>
+                <b>{odysseyText(game.odyssey, now)[0]}</b>
+                <small>{odysseyText(game.odyssey, now)[1]}</small>
+              </span>
+            </button>
+            {game.odyssey.phase !== "stop" && (
+              <i
+                style={{
+                  transform: `scaleX(${clamp((now - game.odyssey.leaves) / (game.odyssey.arrives - game.odyssey.leaves), 0, 1)})`,
+                }}
+              />
+            )}
+          </li>
+        )}
         {expedition && (
           <li>
             <button type="button" class="row" onClick={() => actions.go("army")}>
@@ -604,7 +633,7 @@ function Fleet({ state, actions }: Props) {
 
 /** What a level brings: one line per effect. */
 function effects(game: GameState, kind: BuildingKind, level: number): [string, string][] {
-  const perks = perksOf(game.research);
+  const perks = perksFor(game);
   const then: GameState = { ...game, levels: { ...game.levels, [kind]: level } };
   const job = (Object.keys(JOBS) as Job[]).find((j) => JOBS[j].building === kind);
   if (job)
@@ -1055,6 +1084,13 @@ function Welcome({ absence, actions }: { absence: Absence; actions: UiActions })
                 </li>
               ))}
             </ul>
+          )}
+          {absence.odyssey && (
+            <p>
+              {absence.odyssey === "stop"
+                ? "Ton navire a touché terre dans la brume. Il attend tes ordres."
+                : "Ton navire est revenu de la brume."}
+            </p>
           )}
           {absence.colonies.map(([id, level]) => (
             <p key={id}>

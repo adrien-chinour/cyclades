@@ -12,3 +12,5 @@ Une PR par étape.
    les murailles visibles et une diplomatie simple.
 6. **Mise en ligne** : sauvegarde en ligne et déploiement, livrés ; restent l'application installable et la merveille à
    bâtir comme but final.
+7. **La suite** : odyssées et reliques ; âges et dieu protecteur ; bâtiments uniques ; visiteurs ; merveille ; nouvelle
+   cité. Une PR chacun, empilées.

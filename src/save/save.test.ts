@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { GOALS } from "../game/goals.ts";
 import { newGame } from "../game/state.ts";
 import { load, newer, save, SAVE_KEY, SAVE_VERSION } from "./save.ts";
 
@@ -49,6 +50,16 @@ describe("la sauvegarde", () => {
       delete s[key];
     const store = memory({ [SAVE_KEY]: JSON.stringify({ v: 2, savedAt: 1, state: { ...s, research } }) });
     expect(load(store, 1).state).toEqual({ ...newGame(0), goals: 21 });
+  });
+
+  it("reprend une cité d’avant les odyssées, sans lui faire sauter d’objectif", () => {
+    const { odyssey, odysseys, relics, shown, ...old } = newGame(0);
+    expect([odyssey, odysseys, relics, shown]).toHaveLength(4);
+    const read = (goals: number) =>
+      load(memory({ [SAVE_KEY]: JSON.stringify({ v: 3, savedAt: 1, state: { ...old, goals } }) }), 1).state;
+    expect(read(5)).toEqual({ ...newGame(0), goals: 5 });
+    expect(GOALS[read(23).goals].text).toBe("Rapporter une relique");
+    expect(GOALS[read(24).goals].text).toBe("Prendre 8 repaires de pirates");
   });
 
   it("commence une partie quand il n’y en a pas", () => {
