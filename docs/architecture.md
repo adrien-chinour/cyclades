@@ -73,7 +73,7 @@ les 20 dernières versions de chaque cité et 14 copies quotidiennes de la base.
 - Variables du serveur : `VIGIE_URL` et `VIGIE_KEY`. Sans elles, le relais jette ce qu'il reçoit.
 - La version envoyée est celle de la release (`dev` sans elle), écrite aussi dans `dist/release.json`.
 - Au démarrage, le serveur donne à Vigie les source maps du build, rangées dans `dist-maps/` : elles ne sont jamais servies.
-- Le SDK n'est pas encore sur npm : son archive est dans `vendor/`.
+- Le SDK est le paquet npm `@adrien-chinour/vigie`.
 
 ## Déploiement
 

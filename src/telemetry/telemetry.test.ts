@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
 
-vi.mock("vigie", () => ({ createVigie: () => ({}), defineCatalog: (c: unknown) => c }));
+vi.mock("@adrien-chinour/vigie", () => ({ createVigie: () => ({}), defineCatalog: (c: unknown) => c }));
 const { watchFrames } = await import("./telemetry.ts");
 
 it("reports the frame rate each minute, without the time spent hidden", () => {

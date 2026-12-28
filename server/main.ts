@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
-import { createVigie } from "vigie/node";
+import { createVigie } from "@adrien-chinour/vigie/node";
 import { createApp } from "./app.ts";
 import { SaveStore } from "./store.ts";
 

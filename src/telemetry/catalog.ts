@@ -1,4 +1,4 @@
-import { defineCatalog } from "vigie";
+import { defineCatalog } from "@adrien-chinour/vigie";
 
 /** Every event the game sends. A new one is added here in the same PR, with what it means. */
 export const catalog = defineCatalog({

@@ -1,4 +1,4 @@
-import { createVigie } from "vigie";
+import { createVigie } from "@adrien-chinour/vigie";
 import { VERSION } from "../data/version.ts";
 import { catalog } from "./catalog.ts";
 
