@@ -9,7 +9,7 @@ design fait foi pour les règles du jeu, l'architecture pour le code, la directi
   contenu visuel est généré par le code : aucun modèle 3D ni image, sauf l'icône du jeu
   (`public/favicon*`, `app-icon*`, `apple-touch-icon.png`).
 - Prose en français, code et commentaires en anglais, Conventional Commits en français (cadre du workspace).
-- Serveur `server/` : Node 24 sans dépendance (TypeScript exécuté tel quel, `node:sqlite`), repris de Starfall.
+- Serveur `server/` : Node 24, le SDK Vigie pour seule dépendance (TypeScript exécuté tel quel, `node:sqlite`), repris de Starfall.
 
 ## Règles
 

@@ -20,8 +20,12 @@ export class CloudError extends Error {
 export class CloudApi {
   private readonly base: string;
 
-  constructor(base: string) {
+  private readonly headers: () => Record<string, string>;
+
+  /** `headers`: added to the calls to our own server, never to another host's. */
+  constructor(base: string, headers: () => Record<string, string> = () => ({})) {
     this.base = base;
+    this.headers = base.startsWith("/") ? headers : () => ({});
   }
 
   private async call<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
@@ -35,6 +39,7 @@ export class CloudApi {
         keepalive: method === "PUT",
         headers: {
           ...(json ? { "Content-Type": "application/json" } : {}),
+          ...this.headers(),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: json,

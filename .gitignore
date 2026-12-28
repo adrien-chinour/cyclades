@@ -1,5 +1,7 @@
 node_modules
 dist
+# Source maps of the build, for Vigie
+dist-maps
 *.local
 *.log
 .DS_Store

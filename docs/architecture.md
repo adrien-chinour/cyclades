@@ -13,8 +13,9 @@ src/
   save/      sauvegarde locale versionnée, migrations, sauvegarde en ligne (cloud.ts, sync.ts, protocol.ts)
   render/    Three.js : kit de construction, bâtiments, terrain, mer, végétation, vie, lumière, vue et caméra
   ui/        interface Preact et styles
+  telemetry/ statistiques anonymes : catalogue des événements, envoi par le SDK Vigie
   main.tsx   assemblage, entrées, boucle d'affichage
-server/      serveur Node sans dépendance : sert le jeu et l'API de sauvegarde (SQLite)
+server/      serveur Node : sert le jeu, l'API de sauvegarde (SQLite) et le relais vers Vigie
 scripts/essai/   captures et parcours joué dans un vrai navigateur (Playwright, Chrome de la machine)
 scripts/release.ts       version inscrite au build, depuis la release GitHub
 scripts/equilibrage.ts   parties entières jouées par le joueur automatique
@@ -60,6 +61,19 @@ les 20 dernières versions de chaque cité et 14 copies quotidiennes de la base.
   un envoi dont la réponse s'est perdue.
 - Une cité enregistrée par un jeu plus récent n'est jamais écrasée : le joueur est invité à recharger la page.
 - Le serveur de développement n'a pas d'API : le jeu utilise alors celle de production. Les essais la bloquent.
+
+## Statistiques
+
+Événements, erreurs et images par seconde partent vers Vigie (`code/vigie`), l'outil d'observabilité commun aux projets.
+
+- Le navigateur envoie à `POST /api/vigie`, que notre serveur relaie avec la clé : Vigie ne voit pas l'adresse du joueur.
+- Le serveur y ajoute la durée des appels à l'API et ses erreurs, reliées à la visite par l'en-tête `X-Vigie-Session`.
+- « Statistiques anonymes », dans le menu, coupe tout : rien n'est enregistré ni envoyé, l'en-tête non plus.
+- Un événement s'ajoute dans `src/telemetry/catalog.ts`, avec sa description.
+- Variables du serveur : `VIGIE_URL` et `VIGIE_KEY`. Sans elles, le relais jette ce qu'il reçoit.
+- La version envoyée est celle de la release (`dev` sans elle), écrite aussi dans `dist/release.json`.
+- Au démarrage, le serveur donne à Vigie les source maps du build, rangées dans `dist-maps/` : elles ne sont jamais servies.
+- Le SDK n'est pas encore sur npm : son archive est dans `vendor/`.
 
 ## Déploiement
 

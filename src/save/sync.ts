@@ -69,6 +69,7 @@ export class CloudSync {
   private readonly store: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   private readonly hooks: SyncHooks;
   private readonly bases: string[];
+  private readonly headers: (() => Record<string, string>) | undefined;
   private api: CloudApi | null = null;
   private busy = false;
   private again = false;
@@ -84,10 +85,11 @@ export class CloudSync {
   constructor(
     store: Pick<Storage, "getItem" | "setItem" | "removeItem">,
     hooks: SyncHooks,
-    opts: { bases?: string[]; lost?: boolean } = {},
+    opts: { bases?: string[]; lost?: boolean; headers?: () => Record<string, string> } = {},
   ) {
     this.store = store;
     this.hooks = hooks;
+    this.headers = opts.headers;
     this.bases = opts.bases ?? ["/api", REMOTE_API];
     const c = this.creds;
     // Without an online city, an empty browser is simply a new player.
@@ -126,7 +128,7 @@ export class CloudSync {
   private async resolve(): Promise<CloudApi | null> {
     for (const base of this.bases) {
       if (this.api) break;
-      const api = new CloudApi(base);
+      const api = new CloudApi(base, this.headers);
       const answer = await api.probe();
       if (answer === "api") this.api = api;
       if (answer === "down") break;
