@@ -9,6 +9,7 @@ import { buildBuilding } from "./buildings.ts";
 import { C, dispose, Model } from "./kit.ts";
 import { drawGod } from "./gods.ts";
 import { RELIC_MODELS } from "./relics.ts";
+import { buildWonder } from "./wonder.ts";
 import { drawVisitor } from "./visitors.ts";
 import { wind } from "./wind.ts";
 
@@ -200,6 +201,11 @@ export class Portraits {
       group.add(base.build());
       return group;
     });
+  }
+
+  /** The wonder after `stage` stages. */
+  wonder(stage: number): string {
+    return this.picture(`wonder${stage}`, 640, 400, 0.72, [0.35, 0.3, 1], () => buildWonder(stage, false));
   }
 
   private picture(

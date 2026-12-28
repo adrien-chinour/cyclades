@@ -40,6 +40,7 @@ import { clamp } from "../core/math.ts";
 import { advance, settle, steer } from "./advance.ts";
 import { capOf, economy, idleCitizens, stockAt } from "./economy.ts";
 import { GOALS } from "./goals.ts";
+import { carry, gift } from "./wonder.ts";
 import { outcome, reply } from "./visitors.ts";
 import { visitOf } from "../data/visitors.ts";
 import { wakePirates } from "./war.ts";
@@ -467,4 +468,17 @@ export function answer(state: GameState, index: number, now: number): GameState 
   const said = ready.visitor && visitOf(ready.visitor).answers[index];
   if (!said || Object.keys(outcome(ready, said, now).missing).length) return ready;
   return command(ready, now, (s) => reply(s, index, now));
+}
+
+/** Brings goods to the wonder, never more than it needs nor than the city has. */
+export function offerWonder(state: GameState, goods: Cost, now: number): GameState {
+  const ready = advance(state, now);
+  const most = gift(ready, 1, now);
+  const taken: Cost = {};
+  for (const [r, n] of Object.entries(goods) as [Resource, number][]) {
+    const count = Math.min(Math.floor(n), most[r] ?? 0);
+    if (count > 0) taken[r] = count;
+  }
+  if (!Object.keys(taken).length) return ready;
+  return command(ready, now, (s) => carry(s, taken, now));
 }

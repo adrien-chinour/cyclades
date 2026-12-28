@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { WONDER_SLOT } from "../data/wonder.ts";
 import { setGlow } from "./kit.ts";
 
 export type Hour = "matin" | "midi" | "couchant" | "nuit";
@@ -73,6 +74,9 @@ export class Daylight {
   private readonly fill = new THREE.HemisphereLight();
   private readonly fog = new THREE.Fog(0xffffff, 100, 300);
   private readonly lamps: THREE.PointLight[] = [];
+  /** Fire of the colossus, dark until it is finished. */
+  private readonly beacon = new THREE.PointLight(0xffa24d, 0, 34, 1.5);
+  beaconLit = false;
   private readonly zenith = { value: new THREE.Color() };
   private readonly horizon = { value: new THREE.Color() };
   private target: Mood = MOODS.matin;
@@ -87,6 +91,8 @@ export class Daylight {
     this.sun.target.position.set(0, 0, -14);
     scene.add(this.sun, this.sun.target, this.fill, sky(this.zenith, this.horizon));
     scene.fog = this.fog;
+    this.beacon.position.set(WONDER_SLOT.x + 1, 9.5, WONDER_SLOT.z + 7);
+    scene.add(this.beacon);
     for (const [x, y, z] of lamps) {
       const lamp = new THREE.PointLight(0xffa24d, 0, 15, 1.6);
       lamp.position.set(x, y, z);
@@ -126,6 +132,7 @@ export class Daylight {
     this.night += (m.night - this.night) * k;
     setGlow(this.night);
     for (const lamp of this.lamps) lamp.intensity = this.night * 22;
+    this.beacon.intensity = this.beaconLit ? this.night * 160 : 0;
   }
 }
 

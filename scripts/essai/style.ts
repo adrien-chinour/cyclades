@@ -6,6 +6,7 @@ import type {} from "../../src/main.tsx";
 import { attack, build, sail } from "../../src/game/commands.ts";
 import type { UniqueKind } from "../../src/data/city.ts";
 import type { VisitId } from "../../src/data/visitors.ts";
+import { STAGES } from "../../src/data/wonder.ts";
 import type { Screen } from "../../src/ui/app.tsx";
 import { newGame, type GameState } from "../../src/game/state.ts";
 import { cityAt, finish, launch, open, shot } from "./kit.ts";
@@ -116,6 +117,16 @@ const visited = (visitor: VisitId): GameState => {
   s.stocks = { ...s.stocks, wood: 9000, wine: 4000, gold: 6000, marble: 900, crystal: 400, sulphur: 300 };
   return s;
 };
+/** The colossus after `stage` stages, half of the goods brought for the next one, or the next one under way. */
+const raised = (stage: number, work = false): GameState => {
+  const s = cityAt(15, 900, { goals: 32 });
+  const given = Object.fromEntries(
+    Object.entries(STAGES[stage]?.cost ?? {}).map(([r, n], i) => [r, i ? n * 0.4 : n]),
+  ) as GameState["stocks"];
+  for (const r of ["marble", "crystal", "sulphur"] as const) s.stocks[r] = 90_000;
+  s.wonder = work ? { stage, given: {}, ends: Date.now() + 5 * HOUR } : { stage, given, ends: 0 };
+  return s;
+};
 const absent = (): GameState => {
   const then = Date.now() - 9 * HOUR;
   return build(cityAt(4, 90, { at: then }), "palace", then);
@@ -179,6 +190,14 @@ const SCENES: Record<string, Scene> = {
   "plan-ouest-2": { game: () => unique("arsenal", "exchange", "oracle", 5), camera: [-24, 2, 1, 36, 1, 0] },
   "mobile-terrain": { game: () => cityAt(11, 420), select: "free-east", mobile: true },
   "unique-fiche": { game: () => unique("theatre", "lighthouse", "gardens", 3), select: "free-east" },
+  colosse: { game: () => raised(5) },
+  "colosse-0": { game: () => raised(0), camera: [18.5, 4, 18, 40, 1.15, 0.1] },
+  "colosse-2": { game: () => raised(2, true), camera: [18.5, 5, 18, 40, 1.15, 0.1] },
+  "colosse-3": { game: () => raised(3), camera: [18.5, 5, 18, 40, 1.15, 0.1] },
+  "colosse-5": { game: () => raised(5), camera: [18.5, 6, 18, 42, 1.2, 0.1] },
+  "colosse-nuit": { game: () => raised(5), light: "nuit", camera: [16, 5, 14, 62, 1.15, -0.25] },
+  "colosse-fiche": { game: () => raised(2), select: "wonder" },
+  "mobile-colosse": { game: () => raised(1), select: "wonder", mobile: true },
   visiteur: { game: () => visited("envoy") },
   "visiteur-loin": { game: () => visited("envoy"), camera: [-7, 1, 16, 42, 1.15, 0.1] },
   audience: { game: () => visited("general"), click: ".caller" },

@@ -155,6 +155,8 @@ export interface GameState {
   later: { id: SequelId; at: number }[];
   /** What the sea thinks of the city. */
   renown: number;
+  /** The colossus: finished stages, goods brought for the next one, and when its work ends, or 0. */
+  wonder: { stage: number; given: Cost; ends: number };
 }
 
 /** Building of a slot: its own, or the one chosen for the plot. */
@@ -218,5 +220,6 @@ export function newGame(now: number): GameState {
     visits: 0,
     later: [],
     renown: 0,
+    wonder: { stage: 0, given: {}, ends: 0 },
   };
 }

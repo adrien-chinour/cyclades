@@ -19,6 +19,8 @@ import { Petals } from "./petals.ts";
 import { drawGod } from "./gods.ts";
 import { RELIC_MODELS } from "./relics.ts";
 import { Puffs, type Source } from "./puffs.ts";
+import { STAGES, WONDER_SLOT } from "../data/wonder.ts";
+import { buildWonder } from "./wonder.ts";
 import { wind } from "./wind.ts";
 import { buildStreets, buildTerrain, groundProbe } from "./terrain.ts";
 
@@ -57,6 +59,7 @@ export class CityView {
   private readonly puffs = new Puffs();
   private airs = "";
   private patron: { id: GodId; root: THREE.Group } | null = null;
+  private wonder: { key: string; root: THREE.Group } | null = null;
   /** The visitor’s ship, with how far it is from its anchorage (0 to 1) and where it is heading. */
   private guest: { root: THREE.Group; hit: THREE.Mesh; away: number; leaving: boolean } | null = null;
   private relics: { key: string; root: THREE.Group } | null = null;
@@ -105,7 +108,7 @@ export class CityView {
     );
     this.daylight = new Daylight(this.scene, touch ? 2048 : 4096, LAMPS);
 
-    for (const slot of SLOTS) {
+    for (const slot of [...SLOTS, WONDER_SLOT]) {
       const hit = new THREE.Mesh(
         new THREE.CylinderGeometry(slot.r, slot.r, 4.5, 12),
         new THREE.MeshBasicMaterial({ visible: false }),
@@ -298,6 +301,25 @@ export class CityView {
     this.rising.set(root, 0);
   }
 
+  /** The rock in the bay and the colossus on it. */
+  setWonder(stage: number, work: boolean): void {
+    const key = `${stage}${work}`;
+    if (this.wonder?.key === key) return;
+    const first = !this.wonder;
+    if (this.wonder) this.drop(this.wonder.root);
+    const root = buildWonder(stage, work);
+    root.position.set(WONDER_SLOT.x, WONDER_SLOT.y, WONDER_SLOT.z);
+    this.scene.add(root);
+    this.wonder = { key, root };
+    this.daylight.beaconLit = stage === STAGES.length;
+    if (!first) this.rising.set(root, 0.5);
+  }
+
+  /** Petals over the colossus, all the way up. */
+  celebrateWonder(): void {
+    for (const y of [4, 8, 12]) this.petals.burst(WONDER_SLOT.x, y, WONDER_SLOT.z);
+  }
+
   /** A ship under purple sails comes to anchor, or leaves. */
   setVisitor(here: boolean, first: boolean): void {
     if (this.guest) this.guest.leaving = !here;
@@ -425,7 +447,7 @@ export class CityView {
   }
 
   slot(id: string | null): Slot | null {
-    return SLOTS.find((s) => s.id === id) ?? null;
+    return id === WONDER_SLOT.id ? WONDER_SLOT : (SLOTS.find((s) => s.id === id) ?? null);
   }
 
   highlight(slot: Slot | null): void {

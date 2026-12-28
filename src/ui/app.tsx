@@ -11,6 +11,7 @@ import {
   tavernDemand,
   tierOf,
   yieldBonus,
+  type Cost,
   type Job,
   type Resource,
 } from "../data/balance.ts";
@@ -31,6 +32,8 @@ import type { Hour } from "../render/light.ts";
 import type { Heading, RelicId } from "../data/odyssey.ts";
 import { ageAt, AGES, type GodId } from "../data/ages.ts";
 import { NewAge, Patron } from "./ages.tsx";
+import { STAGES, WONDER_SLOT } from "../data/wonder.ts";
+import { WonderPanel } from "./wonder.tsx";
 import { Audience, Caller, type Talk } from "./visitor.tsx";
 import { MistPanel, odysseyText } from "./odyssey.tsx";
 import { ArmyScreen, ReportLine, Threat, Trainer } from "./army.tsx";
@@ -58,6 +61,8 @@ export interface Absence {
   reports: Report[];
   /** The ship in the mist reached a stop, or came home. */
   odyssey: "stop" | "home" | null;
+  /** Stage of the wonder that was finished, or 0. */
+  wonder: number;
 }
 
 export interface UiState {
@@ -92,6 +97,8 @@ export interface UiActions {
   claim: () => void;
   honour: (god: GodId) => void;
   greetAge: () => void;
+  offerWonder: (goods: Cost) => void;
+  selectWonder: () => void;
   /** Opens the audience, answers, and closes it. */
   receive: () => void;
   answer: (index: number) => void;
@@ -153,7 +160,8 @@ export function App({ state, actions }: Props) {
           Le navigateur refuse d’enregistrer : ta partie sera perdue à la fermeture.
         </p>
       )}
-      {screen === "city" && selected && (
+      {screen === "city" && selected?.id === WONDER_SLOT.id && <WonderPanel state={state} actions={actions} />}
+      {screen === "city" && selected && selected.id !== WONDER_SLOT.id && (
         <Panel key={selected.id} slot={selected} state={state} e={e} actions={actions} />
       )}
       {screen === "archipelago" && island === "mist" && <MistPanel state={state} e={e} actions={actions} />}
@@ -523,7 +531,9 @@ function GoalCard({ state, actions }: Props) {
                 ? actions.selectPlot()
                 : where === "visitor"
                   ? actions.receive()
-                  : actions.select(where)
+                  : where === "wonder"
+                    ? actions.selectWonder()
+                    : actions.select(where)
         }
       >
         <small class="age-name">{AGES[ageAt(state.game.levels.palace) - 1].name}</small>
@@ -1114,6 +1124,13 @@ function Welcome({ absence, actions }: { absence: Absence; actions: UiActions })
               {absence.odyssey === "stop"
                 ? "Ton navire a touché terre dans la brume. Il attend tes ordres."
                 : "Ton navire est revenu de la brume."}
+            </p>
+          )}
+          {absence.wonder > 0 && (
+            <p>
+              {absence.wonder === STAGES.length
+                ? "Le Colosse est achevé."
+                : `Le Colosse a grandi : ${STAGES[absence.wonder - 1].name.toLowerCase()}, c’est fait.`}
             </p>
           )}
           {absence.colonies.map(([id, level]) => (

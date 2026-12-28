@@ -1,6 +1,7 @@
 import type { Cost } from "../data/balance.ts";
 import { BUILDINGS, type BuildingKind } from "../data/city.ts";
 import { UNIQUE_IDS } from "../data/unique.ts";
+import { STAGES } from "../data/wonder.ts";
 import { colonyCount } from "./economy.ts";
 import type { GameState } from "./state.ts";
 
@@ -12,7 +13,7 @@ export interface Goal {
   target: number;
   reward: Cost;
   /** Where to go: a building, or one of the other screens. */
-  where: BuildingKind | "research" | "archipelago" | "army" | "mist" | "plot" | "visitor";
+  where: BuildingKind | "research" | "archipelago" | "army" | "mist" | "plot" | "visitor" | "wonder";
 }
 
 const THE: Partial<Record<BuildingKind, string>> = {
@@ -198,4 +199,20 @@ export const GOALS: readonly Goal[] = [
     where: "archipelago",
   },
   level("palace", 15, "Le sommet : ta cité domine les Cyclades.", { gold: 50_000 }),
+  {
+    text: "Poser le socle du Colosse",
+    hint: "Sur le rocher de la baie. Apporte les biens petit à petit.",
+    now: (s) => s.wonder.stage,
+    target: 1,
+    reward: { sulphur: 60_000, wine: 60_000 },
+    where: "wonder",
+  },
+  {
+    text: "Achever le Colosse",
+    hint: "Cinq étapes, et la mer entière pour témoin.",
+    now: (s) => s.wonder.stage,
+    target: STAGES.length,
+    reward: { science: 100_000 },
+    where: "wonder",
+  },
 ];
