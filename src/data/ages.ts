@@ -23,7 +23,11 @@ export const AGES: readonly Age[] = [
     name: "Âge de la Puissance",
     palace: 10,
     text: "On parle de ta cité dans des ports où tu n’es jamais allé.",
-    opens: ["Au nord-est de la carte, un navire peut entrer dans la brume.", "Tu peux changer de dieu protecteur."],
+    opens: [
+      "Trois terrains attendent chacun un bâtiment unique. Tu en choisiras trois parmi six.",
+      "Au nord-est de la carte, un navire peut entrer dans la brume.",
+      "Tu peux changer de dieu protecteur.",
+    ],
   },
   {
     name: "Âge de la Légende",

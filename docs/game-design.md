@@ -51,7 +51,7 @@ Une île ne porte qu'une ressource de luxe : l'expansion et le commerce viennent
 
 ## Bâtiments
 
-Onze bâtiments, chacun sur son emplacement fixe ; trois emplacements restent libres pour la suite. Un chantier à la
+Onze bâtiments, chacun sur son emplacement fixe, et trois terrains pour les bâtiments uniques. Un chantier à la
 fois, deux autres en file. Un chantier se paie au départ ; l'annuler rend tout et retire
 les niveaux suivants du même bâtiment.
 
@@ -92,7 +92,7 @@ prix et durée des chantiers, places dans la file, vitesse, cale et nombre de na
 
 ## Objectifs
 
-Vingt-neuf objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
+Trente objectifs, un seul affiché à la fois (`src/game/goals.ts`). Les premiers apprennent le jeu, les suivants donnent
 une direction jusqu'au palais 15. Chacun donne une récompense à récupérer.
 
 ## Âges et dieu protecteur
@@ -103,12 +103,22 @@ Chiffres et textes : `src/data/ages.ts`.
 |---|---|---|
 | Village | 1 à 4 | la cité, la recherche, le commerce, les colonies |
 | Cité | 5 à 9 | le dieu protecteur, les raids |
-| Puissance | 10 à 14 | les odyssées |
+| Puissance | 10 à 14 | les odyssées, les bâtiments uniques |
 | Légende | 15 | |
 
 - Chaque nouvel âge s'annonce une fois.
 - Le temple honore un dieu parmi six, avec un avantage et une contrepartie. Le choix tient jusqu'au prochain âge : trois
   choix au plus dans la vie d'une cité. Sa statue se dresse près du temple.
+
+## Bâtiments uniques
+
+Chiffres : `src/data/unique.ts`. À partir du palais 10.
+
+- Trois terrains libres reçoivent trois bâtiments parmi six : phare (voyages, tempêtes), théâtre (bonheur), jardins
+  suspendus (habitants), oracle (science), arsenal (force, soldes), comptoir (échanges, cales).
+- Cinq niveaux. Le premier vaut un niveau 10 ordinaire ; chaque niveau demande un palais d'un niveau de plus.
+- Aspect en trois paliers : niveaux 1, 3 et 5.
+- On peut en démolir un pour en choisir un autre ; la moitié du prix revient.
 
 ## Odyssées et reliques
 

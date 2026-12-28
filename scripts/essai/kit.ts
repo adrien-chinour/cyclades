@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import type { BuildingKind } from "../../src/data/city.ts";
 import { ageAt } from "../../src/data/ages.ts";
+import { isUnique } from "../../src/data/unique.ts";
 import { newGame, type GameState } from "../../src/game/state.ts";
 import { SAVE_KEY, SAVE_VERSION } from "../../src/save/save.ts";
 
@@ -38,7 +39,7 @@ export async function launch(): Promise<Browser> {
 /** A city with every building at `level`, and the citizens and stocks that go with it. */
 export function cityAt(level: number, population: number, extra: Partial<GameState> = {}): GameState {
   const s = newGame(Date.now());
-  for (const kind of Object.keys(s.levels) as BuildingKind[]) s.levels[kind] = level;
+  for (const kind of Object.keys(s.levels) as BuildingKind[]) if (!isUnique(kind)) s.levels[kind] = level;
   const wine = Math.min(8 * level, Math.round(population * 0.25));
   return {
     ...s,

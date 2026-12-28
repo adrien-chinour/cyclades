@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { capacity, costOf, MAX_LEVEL, SPECS, type Resource } from "../data/balance.ts";
+import { capacity, costOf, MAX_LEVEL, maxLevel, palaceFor, SPECS, type Resource } from "../data/balance.ts";
 import type { BuildingKind } from "../data/city.ts";
 import { mulberry32 } from "../core/rng.ts";
 import { advance, shift } from "./advance.ts";
@@ -143,10 +143,10 @@ describe("les chantiers", () => {
 
   it("chaque niveau reste payable avec l’entrepôt du niveau précédent", () => {
     for (const kind of Object.keys(SPECS) as BuildingKind[])
-      for (let level = 2; level <= MAX_LEVEL; level++) {
+      for (let level = 2; level <= maxLevel(kind); level++) {
         const cost = costOf(kind, level);
         for (const r of ["wood", "wine", "marble", "crystal", "sulphur"] as Resource[])
-          expect(cost[r] ?? 0, `${kind} ${level}`).toBeLessThanOrEqual(capacity(level - 1));
+          expect(cost[r] ?? 0, `${kind} ${level}`).toBeLessThanOrEqual(capacity(palaceFor(kind, level) - 1));
       }
   });
 });

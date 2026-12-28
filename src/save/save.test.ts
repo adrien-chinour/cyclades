@@ -66,7 +66,11 @@ describe("la sauvegarde", () => {
 
   it("reprend une cité d’avant les odyssées, sans lui faire sauter d’objectif", () => {
     const old = newGame(0) as Partial<GameState>;
-    for (const key of ["odyssey", "odysseys", "relics", "shown", "age", "god", "godAge"] as const) delete old[key];
+    for (const key of ["odyssey", "odysseys", "relics", "shown", "age", "god", "godAge", "plots"] as const)
+      delete old[key];
+    const { palace, sawmill, harbor, ...rest } = newGame(0).levels;
+    expect(Object.values(rest).every((l) => l === 0)).toBe(true);
+    old.levels = { palace, sawmill, harbor } as GameState["levels"];
     const read = (goals: number) =>
       load(memory({ [SAVE_KEY]: JSON.stringify({ v: 3, savedAt: 1, state: { ...old, goals } }) }), 1).state;
     expect(read(5)).toEqual({ ...newGame(0), goals: 5 });

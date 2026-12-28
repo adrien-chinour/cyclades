@@ -5,6 +5,7 @@ import {
   GOLD_PER_CITIZEN,
   HAPPINESS,
   JOBS,
+  looks,
   marketBonus,
   RESOURCES,
   tavernDemand,
@@ -13,7 +14,7 @@ import {
   type Job,
   type Resource,
 } from "../data/balance.ts";
-import { BUILDINGS, type BuildingKind, type Slot } from "../data/city.ts";
+import { BUILDINGS, type BuildingKind, type PlotId, type Slot, type UniqueKind } from "../data/city.ts";
 import { BRANCH_IDS, BRANCHES, TECH_COST, type Branch } from "../data/research.ts";
 import { colonySlots, colonyYield, corruption, SETTLERS } from "../data/colonies.ts";
 import { garrison, trainingSpeed, UNIT_IDS, UNITS, WALLS, type Army, type Unit } from "../data/war.ts";
@@ -22,7 +23,10 @@ import { colonyOffer, deal, fleet, holdOf, maxWorkers, offer, shipsOut } from ".
 import { capOf, colonyCount, corruptionOf, economy, HOUR, roomFor, stockAt, type Economy } from "../game/economy.ts";
 import { GOALS } from "../game/goals.ts";
 import { perksFor } from "../game/perks.ts";
-import type { GameState, Report } from "../game/state.ts";
+import { scaled } from "../game/perks.ts";
+import { kindOn, type GameState, type Report } from "../game/state.ts";
+import { isUnique, UNIQUES } from "../data/unique.ts";
+import { PlotPanel, Raze } from "./unique.tsx";
 import type { Hour } from "../render/light.ts";
 import type { Heading, RelicId } from "../data/odyssey.ts";
 import { ageAt, AGES, type GodId } from "../data/ages.ts";
@@ -33,7 +37,7 @@ import { capital, portraits, Price, Title, TokenImage } from "./parts.tsx";
 import { formatCode } from "../save/cloud.ts";
 import type { CloudDoc } from "../save/protocol.ts";
 import type { CloudStatus, CloudView } from "../save/sync.ts";
-import { amount, colonyText, rate, refusalText, RESOURCE_NAMES, span } from "./format.ts";
+import { amount, perkLines, colonyText, rate, refusalText, RESOURCE_NAMES, span } from "./format.ts";
 import { motion, setMotion, type Motion } from "./motion.ts";
 import { play, setSound, soundOn } from "./sound.ts";
 
@@ -71,7 +75,10 @@ export interface UiState {
 }
 
 export interface UiActions {
-  build: (kind: BuildingKind) => void;
+  build: (kind: BuildingKind, plot?: PlotId) => void;
+  raze: (kind: UniqueKind) => void;
+  /** Opens the first plot without a building. */
+  selectPlot: () => void;
   cancel: (index: number) => void;
   assign: (job: Job, count: number) => void;
   learn: (branch: Branch) => void;
@@ -501,7 +508,9 @@ function GoalCard({ state, actions }: Props) {
             ? (actions.go("archipelago"), actions.chooseIsland("mist"))
             : where === "research" || where === "archipelago" || where === "army"
               ? actions.go(where)
-              : actions.select(where)
+              : where === "plot"
+                ? actions.selectPlot()
+                : actions.select(where)
         }
       >
         <small class="age-name">{AGES[ageAt(state.game.levels.palace) - 1].name}</small>
@@ -539,7 +548,7 @@ function Queue({ state, actions }: Props) {
         return (
           <li key={`${site.kind}${site.level}`} class="box">
             <button type="button" class="row" onClick={() => actions.select(site.kind)}>
-              <img src={portraits.building(site.kind, tierOf(site.level))} alt="" draggable={false} />
+              <img src={portraits.building(site.kind, tierOf(site.kind, site.level))} alt="" draggable={false} />
               <span>
                 <b>{name}</b>
                 <small>{i ? `ensuite, ${span(left)}` : span(left)}</small>
@@ -685,26 +694,18 @@ function effects(game: GameState, kind: BuildingKind, level: number): [string, s
         ["Cale de chacun", amount(holdOf(then))],
       ];
     default:
-      return [];
+      return isUnique(kind) ? perkLines(scaled(UNIQUES[kind].perks, level)) : [];
   }
 }
 
 /** First level of the next look, or null when the building has its last one. */
-const nextLook = (level: number): number | null => (level < 1 ? 1 : level < 5 ? 5 : level < 10 ? 10 : null);
+const nextLook = (kind: BuildingKind, level: number): number | null => looks(kind).find((l) => l > level) ?? null;
 
 function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) {
   const { game, now } = state;
-  const kind = slot.kind;
+  const kind = kindOn(game.plots, slot);
   const close = () => actions.select(null);
-  if (!kind)
-    return (
-      <section class="panel box" aria-label="Emplacement libre">
-        <Title text="Emplacement libre" close={close} />
-        <div class="body">
-          <p>Un terrain gardé pour les bâtiments à venir.</p>
-        </div>
-      </section>
-    );
+  if (!kind) return <PlotPanel plot={slot.id as PlotId} state={state} e={e} actions={actions} />;
   const level = game.levels[kind];
   const next = offer(game, kind, now);
   const job = (Object.keys(JOBS) as Job[]).find((j) => JOBS[j].building === kind);
@@ -712,16 +713,16 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
   const after = effects(game, kind, next.level);
   const reason = refusalText(next, e.rates);
   const open = next.refusal !== "max";
-  const look = nextLook(level);
+  const look = nextLook(kind, level);
   const abroad = next.refusal === "cost" && (["marble", "crystal", "sulphur"] as const).some((r) => next.missing[r]);
   return (
     <section class="panel box" aria-label={BUILDINGS[kind].name}>
       <Title text={BUILDINGS[kind].name} level={level} close={close} />
       <figure class={level ? "" : "plan"}>
-        <img src={portraits.building(kind, tierOf(Math.max(1, level)))} alt="" draggable={false} />
+        <img src={portraits.building(kind, tierOf(kind, Math.max(1, level)))} alt="" draggable={false} />
         {level > 0 && look && (
           <figcaption>
-            <img src={portraits.building(kind, tierOf(look))} alt="" draggable={false} />
+            <img src={portraits.building(kind, tierOf(kind, look))} alt="" draggable={false} />
             Niveau {look}
           </figcaption>
         )}
@@ -786,6 +787,7 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
           </>
         )}
         {reason && !open && <p class="note">{reason}</p>}
+        {isUnique(kind) && level > 0 && <Raze kind={kind} state={state} actions={actions} />}
       </div>
     </section>
   );
@@ -1086,7 +1088,7 @@ function Welcome({ absence, actions }: { absence: Absence; actions: UiActions })
             <ul class="built">
               {absence.built.map(([kind, level]) => (
                 <li key={kind}>
-                  <img src={portraits.building(kind, tierOf(level))} alt="" />
+                  <img src={portraits.building(kind, tierOf(kind, level))} alt="" />
                   <span>
                     {BUILDINGS[kind].name} : niveau {level}
                   </span>

@@ -1,5 +1,6 @@
 import type { Cost } from "../data/balance.ts";
 import { BUILDINGS, type BuildingKind } from "../data/city.ts";
+import { UNIQUE_IDS } from "../data/unique.ts";
 import { colonyCount } from "./economy.ts";
 import type { GameState } from "./state.ts";
 
@@ -11,7 +12,7 @@ export interface Goal {
   target: number;
   reward: Cost;
   /** Where to go: a building, or one of the other screens. */
-  where: BuildingKind | "research" | "archipelago" | "army" | "mist";
+  where: BuildingKind | "research" | "archipelago" | "army" | "mist" | "plot";
 }
 
 const THE: Partial<Record<BuildingKind, string>> = {
@@ -41,6 +42,7 @@ export const WAR_GOALS = { at: 15, count: 5 };
 export const NEW_GOALS = [
   { v: 4, at: 23, count: 1 },
   { v: 5, at: 13, count: 1 },
+  { v: 6, at: 25, count: 1 },
 ] as const;
 
 /** One objective at a time: the first ones teach the game, the last ones give it a direction. */
@@ -153,6 +155,14 @@ export const GOALS: readonly Goal[] = [
     target: 1,
     reward: { crystal: 600, science: 2000 },
     where: "mist",
+  },
+  {
+    text: "Élever un bâtiment unique",
+    hint: "Trois terrains, six bâtiments : tu ne pourras pas tout avoir.",
+    now: (s) => Math.max(...UNIQUE_IDS.map((k) => s.levels[k])),
+    target: 1,
+    reward: { wood: 8000, marble: 600 },
+    where: "plot",
   },
   {
     text: "Faire 12 découvertes",

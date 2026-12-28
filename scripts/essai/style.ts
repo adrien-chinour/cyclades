@@ -4,6 +4,7 @@
  */
 import type {} from "../../src/main.tsx";
 import { attack, build, sail } from "../../src/game/commands.ts";
+import type { UniqueKind } from "../../src/data/city.ts";
 import type { Screen } from "../../src/ui/app.tsx";
 import { newGame, type GameState } from "../../src/game/state.ts";
 import { cityAt, finish, launch, open, shot } from "./kit.ts";
@@ -102,6 +103,13 @@ const misty = (extra: Partial<GameState> = {}): GameState => {
     ...extra,
   };
 };
+/** A late city with its three unique buildings: east, west, hill. */
+const unique = (east: UniqueKind, west: UniqueKind, hill: UniqueKind, level: number): GameState => {
+  const s = cityAt(15, 700);
+  s.plots = { "free-east": east, "free-west": west, "free-hill": hill };
+  for (const kind of [east, west, hill]) s.levels[kind] = level;
+  return s;
+};
 const absent = (): GameState => {
   const then = Date.now() - 9 * HOUR;
   return build(cityAt(4, 90, { at: then }), "palace", then);
@@ -156,6 +164,15 @@ const SCENES: Record<string, Scene> = {
   },
   "agora-reliques": { game: misty, camera: [0, 1, 2, 30, 1.02, 0] },
   "mobile-brume": { game: misty, screen: "archipelago", mobile: true, click: ".island-name:text-is('La brume')" },
+  terrain: { game: () => cityAt(11, 420), select: "free-east" },
+  uniques: { game: () => unique("lighthouse", "gardens", "theatre", 5), camera: [2, 2, -7, 92, 0.95, 0] },
+  "plan-est": { game: () => unique("theatre", "lighthouse", "gardens", 5), camera: [25, 2, -1, 36, 1, 0] },
+  "plan-ouest": { game: () => unique("theatre", "oracle", "gardens", 5), camera: [-24, 2, 1, 36, 1, 0] },
+  "plan-colline": { game: () => unique("theatre", "oracle", "gardens", 5), camera: [10, 8, -22, 36, 1, 0] },
+  "plan-est-2": { game: () => unique("arsenal", "lighthouse", "oracle", 3), camera: [25, 2, -1, 36, 1, 0] },
+  "plan-ouest-2": { game: () => unique("arsenal", "exchange", "oracle", 5), camera: [-24, 2, 1, 36, 1, 0] },
+  "mobile-terrain": { game: () => cityAt(11, 420), select: "free-east", mobile: true },
+  "unique-fiche": { game: () => unique("theatre", "lighthouse", "gardens", 3), select: "free-east" },
   "nouvel-age": { game: () => cityAt(10, 380, { age: 2 }) },
   dieux: { game: () => cityAt(6, 170), select: "acropolis", camera: [-9, 10, -22, 40, 1.05, 0.1] },
   "dieu-choisi": {

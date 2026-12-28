@@ -4,7 +4,7 @@ import { NEW_GOALS, WAR_GOALS } from "../game/goals.ts";
 import { shift } from "../game/advance.ts";
 
 export const SAVE_KEY = "cyclades.save";
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type Doc = { v: number; savedAt: number; state: unknown };
@@ -66,6 +66,11 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
   },
   3: adding(3, "odyssey", "odysseys", "relics", "shown"),
   4: adding(4, "age", "god", "godAge"),
+  // Six more kinds of buildings.
+  5: (old) => {
+    const s = adding(5, "plots")(old) as GameState;
+    return { ...s, levels: { ...newGame(0).levels, ...s.levels } };
+  },
 };
 
 export interface Loaded {

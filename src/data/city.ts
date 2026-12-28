@@ -2,7 +2,10 @@
 
 export type Tier = 0 | 1 | 2 | 3;
 
-export type BuildingKind =
+/** Three of these six, one on each free plot. */
+export type UniqueKind = "lighthouse" | "theatre" | "gardens" | "oracle" | "arsenal" | "exchange";
+
+export type CommonKind =
   | "palace"
   | "temple"
   | "academy"
@@ -14,6 +17,7 @@ export type BuildingKind =
   | "barracks"
   | "harbor"
   | "shipyard";
+export type BuildingKind = CommonKind | UniqueKind;
 
 export interface BuildingInfo {
   name: string;
@@ -32,6 +36,12 @@ export const BUILDINGS: Record<BuildingKind, BuildingInfo> = {
   barracks: { name: "Caserne", role: "Forme les soldats et renforce la défense de la cité." },
   harbor: { name: "Port", role: "Arme les navires qui commercent avec les autres îles." },
   shipyard: { name: "Chantier naval", role: "Construit les trières, qui défendent la baie et portent tes soldats." },
+  lighthouse: { name: "Phare", role: "Son feu se voit d’une île à l’autre, même par gros temps." },
+  theatre: { name: "Théâtre", role: "On y rit, on y pleure, et on en parle toute la semaine." },
+  gardens: { name: "Jardins suspendus", role: "De l’ombre et de l’eau : on vient vivre ici pour eux." },
+  oracle: { name: "Oracle", role: "Ses réponses sont obscures. Les savants adorent ça." },
+  arsenal: { name: "Arsenal", role: "Des armes bien forgées, rangées, comptées." },
+  exchange: { name: "Comptoir", role: "Les marchands de toutes les îles y ont leur table." },
 };
 
 export interface Slot {
@@ -64,6 +74,9 @@ export const SLOTS: readonly Slot[] = [
   { id: "harbor", x: 4.5, z: 10.6, y: 0.9, r: 3.6, turn: 0, kind: "harbor" },
   { id: "shipyard", x: -19.5, z: 11.2, y: 0.9, r: 4, turn: 0.75, kind: "shipyard" },
 ];
+
+export type PlotId = "free-east" | "free-west" | "free-hill";
+export const PLOT_IDS: readonly PlotId[] = ["free-east", "free-west", "free-hill"];
 
 /** Streets between slots, as polylines of ground points. */
 export const STREETS: readonly (readonly [number, number])[][] = [
