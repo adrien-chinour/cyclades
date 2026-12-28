@@ -8,6 +8,10 @@ Titre`) et rouvre une section `## À venir`.
 
 ## À venir
 
+- L'icône du jeu installé remplit tout son carré : plus de bord blanc sur l'écran d'accueil de l'iPhone.
+
+## 0.1.0 · 2026-12-28 · Première version
+
 - Une cité à faire grandir en temps réel, même jeu fermé : bâtiments sur quinze niveaux, habitants à répartir, bonheur,
   recherches et objectifs.
 - Un archipel à parcourir : navires marchands, colonies à fonder, pirates à repousser et leur repaire à prendre.
