@@ -111,6 +111,11 @@ function scaffold(m: Model, stage: number): void {
   m.box(0.55, 0.45, 0.55, C.marble, [-0.6, top + 0.25, 0.6]);
 }
 
+/** The statue alone, up to `stage`. */
+export function drawWonder(m: Model, stage: number): void {
+  for (const [i, draw] of [base, legs, torso, head, crown].entries()) if (stage > i) draw(m);
+}
+
 /** The rock and what stands on it: `stage` finished stages, and the next one under way. */
 export function buildWonder(stage: number, work: boolean): THREE.Group {
   const m = new Model(77);
@@ -133,7 +138,7 @@ export function buildWonder(stage: number, work: boolean): THREE.Group {
     m.box(1.1, 0.6, 0.08, C.plank, [0, 0.95, 0.07]);
     m.add(new THREE.OctahedronGeometry(0.2), GOLD, { at: [0, 1.25, 0.14], scale: [1, 1, 0.4] });
   }
-  for (const [i, draw] of [base, legs, torso, head, crown].entries()) if (stage > i) draw(m);
+  drawWonder(m, stage);
   if (work) scaffold(m, stage);
   else if (stage > 0 && stage < STAGES.length)
     // Blocks and ingots wait for the next stage.

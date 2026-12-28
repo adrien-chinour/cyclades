@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { clamp } from "../core/math.ts";
-import { heightAt } from "../data/relief.ts";
+import { heightAt, siteNow } from "../data/relief.ts";
 import type { IslandId } from "../data/archipelago.ts";
 import { kindOn, newGame, slotOf, type GameState } from "../game/state.ts";
 import { ArchipelagoView, type Place, type Route } from "./archipelago.ts";
@@ -64,6 +64,8 @@ export class CityView {
   private guest: { root: THREE.Group; hit: THREE.Mesh; away: number; leaving: boolean } | null = null;
   private relics: { key: string; root: THREE.Group } | null = null;
   private readonly canvas: HTMLCanvasElement;
+  /** Sites of the older cities, for the map. */
+  private readonly elders: readonly number[];
   private hour: Hour = "matin";
   /** Built on the first visit. */
   private archipelago: ArchipelagoView | null = null;
@@ -81,7 +83,8 @@ export class CityView {
   /** Buildings that just changed, growing from the ground. */
   private readonly rising = new Map<THREE.Object3D, number>();
 
-  constructor(canvas: HTMLCanvasElement, touch: boolean) {
+  constructor(canvas: HTMLCanvasElement, touch: boolean, elders: readonly number[]) {
+    this.elders = elders;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.canvas = canvas;
     this.sharpest = Math.min(window.devicePixelRatio, touch ? 1.75 : 2);
@@ -199,7 +202,7 @@ export class CityView {
   sail(out: boolean): void {
     if (out === this.atSea) return;
     if (!this.archipelago) {
-      this.archipelago = new ArchipelagoView(this.canvas);
+      this.archipelago = new ArchipelagoView(this.canvas, this.elders);
       this.archipelago.setHour(this.hour);
       this.archipelago.settle();
       this.archipelago.resize(this.camera.aspect);
@@ -277,6 +280,10 @@ export class CityView {
     }
     for (const spot of this.spots.slice(0, houses).filter((_, i) => i % 5 === 1))
       sources.push({ x: spot.x, y: spot.y + 1.7, z: spot.z, kind: "smoke" });
+    const { crater } = siteNow();
+    if (crater)
+      for (let i = 0; i < 4; i++)
+        sources.push({ x: crater[0] + i * 0.8 - 1.2, y: crater[1], z: crater[2], kind: "smoke" });
     this.puffs.set(sources);
   }
 

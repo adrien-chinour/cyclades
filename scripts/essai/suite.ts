@@ -144,4 +144,32 @@ const rich = (level: number, population: number, extra: Partial<GameState> = {})
   console.log("merveille : ok");
 }
 
+// Another island: the city leaves with its relics, the page is rebuilt, the old one stays on the map.
+{
+  const old = rich(15, 900, { wonder: { stage: 5, given: {}, ends: 0 }, relics: ["oar"], shown: ["oar"], renown: 3 });
+  const page = await open(browser, "geste", { game: old });
+  const game = () => page.evaluate(() => window.cyclades.game);
+  await page.evaluate(() => window.cyclades.select("wonder"));
+  await page.click('.wonder button:text-is("Fonder une nouvelle cité")');
+  await page.click('.sites button:has-text("Sérifos")');
+  await page.click('.heirs button:has-text("Les marins")');
+  await page.click('button:text-is("Préparer le départ")');
+  await Promise.all([page.waitForEvent("load"), page.click('button:text-is("Prendre la mer vers Sérifos")')]);
+  await page.waitForFunction(() => window.cyclades !== undefined);
+  const fresh = await game();
+  assert.equal(fresh.site, 2);
+  assert.equal(fresh.levels.palace, 1);
+  assert.deepEqual(fresh.relics, ["oar"]);
+  assert.equal(fresh.lineage[0].heritage, "sailors");
+  await page.click('.dock button:has-text("Archipel")');
+  await page.evaluate(() => window.cyclades.view.settle());
+  await page.click('.island-name:text-is("Andros")');
+  assert.match((await page.textContent(".panel"))!, /Tribut par heure/);
+  await page.reload();
+  await page.waitForFunction(() => window.cyclades !== undefined);
+  assert.equal((await game()).site, 2, "la deuxième cité survit au rechargement");
+  await page.context().close();
+  console.log("nouvelle cité : ok");
+}
+
 await finish(browser);

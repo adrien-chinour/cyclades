@@ -42,10 +42,12 @@ import { capOf, economy, idleCitizens, stockAt } from "./economy.ts";
 import { GOALS } from "./goals.ts";
 import { carry, gift } from "./wonder.ts";
 import { outcome, reply } from "./visitors.ts";
+import { DOWRY, SITES, type HeritageId } from "../data/sites.ts";
+import { STAGES } from "../data/wonder.ts";
 import { visitOf } from "../data/visitors.ts";
 import { wakePirates } from "./war.ts";
 import { perksFor } from "./perks.ts";
-import { slotOf, type GameState } from "./state.ts";
+import { newGame, slotOf, type GameState } from "./state.ts";
 
 export type Refusal = "plot" | "max" | "queue" | "palace" | "warehouse" | "cost";
 
@@ -481,4 +483,28 @@ export function offerWonder(state: GameState, goods: Cost, now: number): GameSta
   }
   if (!Object.keys(taken).length) return ready;
   return command(ready, now, (s) => carry(s, taken, now));
+}
+
+/** The wonder is up: the city may send its people elsewhere. */
+export const canRefound = (s: GameState): boolean => s.wonder.stage >= STAGES.length;
+
+/** Leaves the city for another island. It joins the lineage; relics, renown and heritages come along. */
+export function refound(state: GameState, site: number, heritage: HeritageId, now: number): GameState {
+  const old = advance(state, now);
+  if (!canRefound(old) || site === old.site || !SITES[site]) return old;
+  const fresh = newGame(now);
+  const stocks = { ...fresh.stocks };
+  for (const [r, n] of Object.entries(DOWRY) as [keyof typeof DOWRY, number][]) stocks[r] += n;
+  return {
+    ...fresh,
+    stocks,
+    site,
+    lineage: [...old.lineage, { site: old.site, population: old.population, heritage }],
+    // What a ship still in the mist has found is not lost.
+    relics: [...old.relics, ...(old.odyssey?.relics ?? [])],
+    shown: old.shown,
+    odysseys: old.odysseys,
+    renown: old.renown,
+    visits: old.visits,
+  };
 }

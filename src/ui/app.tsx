@@ -25,7 +25,7 @@ import { capOf, colonyCount, corruptionOf, economy, HOUR, roomFor, stockAt, type
 import { GOALS } from "../game/goals.ts";
 import { perksFor } from "../game/perks.ts";
 import { scaled } from "../game/perks.ts";
-import { kindOn, type GameState, type Report } from "../game/state.ts";
+import { eldersOnMap, kindOn, type GameState, type Report } from "../game/state.ts";
 import { isUnique, UNIQUES } from "../data/unique.ts";
 import { PlotPanel, Raze } from "./unique.tsx";
 import type { Hour } from "../render/light.ts";
@@ -33,6 +33,9 @@ import type { Heading, RelicId } from "../data/odyssey.ts";
 import { ageAt, AGES, type GodId } from "../data/ages.ts";
 import { NewAge, Patron } from "./ages.tsx";
 import { STAGES, WONDER_SLOT } from "../data/wonder.ts";
+import { isElder, type Place } from "../render/archipelago.ts";
+import type { HeritageId } from "../data/sites.ts";
+import { ElderPanel, Founding, Lineage } from "./lineage.tsx";
 import { WonderPanel } from "./wonder.tsx";
 import { Audience, Caller, type Talk } from "./visitor.tsx";
 import { MistPanel, odysseyText } from "./odyssey.tsx";
@@ -70,11 +73,13 @@ export interface UiState {
   now: number;
   screen: Screen;
   selected: Slot | null;
-  island: IslandId | "mist" | null;
+  island: Exclude<Place, "home" | "lair"> | null;
   light: Light;
   absence: Absence | null;
   /** What just happened under the eyes of the player, newest last. */
   news: { id: number; text: string }[];
+  /** Choosing where the next city goes. */
+  founding: boolean;
   /** The visitor being received. */
   talk: Talk | null;
   /** The browser refused the last save. */
@@ -97,6 +102,9 @@ export interface UiActions {
   claim: () => void;
   honour: (god: GodId) => void;
   greetAge: () => void;
+  openFounding: () => void;
+  closeFounding: () => void;
+  refound: (site: number, heritage: HeritageId) => void;
   offerWonder: (goods: Cost) => void;
   selectWonder: () => void;
   /** Opens the audience, answers, and closes it. */
@@ -109,7 +117,7 @@ export interface UiActions {
   go: (screen: Screen) => void;
   setLight: (light: Light) => void;
   select: (kind: BuildingKind | null) => void;
-  chooseIsland: (island: IslandId | "mist" | null) => void;
+  chooseIsland: (island: Place | null) => void;
   /** Asks for a code to continue on another device. */
   cloudLink: () => void;
   /** Takes the city of a code; returns what went wrong, or null. */
@@ -165,7 +173,10 @@ export function App({ state, actions }: Props) {
         <Panel key={selected.id} slot={selected} state={state} e={e} actions={actions} />
       )}
       {screen === "archipelago" && island === "mist" && <MistPanel state={state} e={e} actions={actions} />}
-      {screen === "archipelago" && island && island !== "mist" && (
+      {screen === "archipelago" && island && isElder(island) && (
+        <ElderPanel elder={eldersOnMap(state.game)[Number(island.at(-1))]} state={state} actions={actions} />
+      )}
+      {screen === "archipelago" && island && island !== "mist" && !isElder(island) && (
         <IslandPanel key={island} id={island} state={state} e={e} actions={actions} />
       )}
       {screen === "army" && <ArmyScreen state={state} e={e} actions={actions} />}
@@ -174,6 +185,7 @@ export function App({ state, actions }: Props) {
       {!state.absence && !state.cloud.conflict && ageAt(state.game.levels.palace) > state.game.age && (
         <NewAge state={state} actions={actions} />
       )}
+      {state.founding && !state.absence && !state.cloud.conflict && <Founding state={state} actions={actions} />}
       {state.talk && !state.absence && !state.cloud.conflict && ageAt(state.game.levels.palace) <= state.game.age && (
         <Audience talk={state.talk} state={state} e={e} actions={actions} />
       )}
@@ -769,6 +781,7 @@ function Panel({ slot, state, e, actions }: Props & { slot: Slot; e: Economy }) 
             </button>
           </>
         )}
+        {kind === "palace" && <Lineage game={game} />}
         {kind === "temple" && level > 0 && <Patron state={state} actions={actions} />}
         {kind === "academy" && level > 0 && (
           <button type="button" class="plain wide" onClick={() => actions.go("research")}>

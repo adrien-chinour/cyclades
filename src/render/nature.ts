@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mulberry32, type Rng } from "../core/rng.ts";
-import { inland, wobble } from "../data/relief.ts";
+import { inland, siteNow, wobble } from "../data/relief.ts";
 import { C, foliage, geometry, paint } from "./kit.ts";
 import { slope, slotGap, streetDistance, type Ground, type Spot } from "./settle.ts";
 
@@ -29,6 +29,10 @@ const ico = (r: number): THREE.BufferGeometry => new THREE.IcosahedronGeometry(r
 const cone = (r: number, h: number, n = 6): THREE.BufferGeometry => new THREE.ConeGeometry(r, h, n);
 const trunk = (r: number, h: number): THREE.BufferGeometry => new THREE.CylinderGeometry(r * 0.7, r, h, 5);
 
+function boulder(color: number): THREE.BufferGeometry {
+  return plant([[new THREE.DodecahedronGeometry(0.55), color, [0, 0, 0], [1.35, 0.7, 1]]]);
+}
+
 const PLANTS = {
   cypress: plant([
     [trunk(0.1, 0.4), C.woodDark, [0, 0.2, 0]],
@@ -50,7 +54,7 @@ const PLANTS = {
     [ico(0.34), 0x7d9a4e, [0, 0.16, 0], [1.2, 0.8, 1]],
     [ico(0.22), 0x9b8ac0, [0.26, 0.16, 0.12]],
   ]),
-  rock: plant([[new THREE.DodecahedronGeometry(0.55), 0xc4b59b, [0, 0, 0], [1.35, 0.7, 1]]]),
+  rock: boulder(0xc4b59b),
   vine: plant([
     [trunk(0.05, 0.45), C.woodDark, [0, 0.22, 0]],
     [ico(0.3), C.leaf, [0, 0.52, 0], [1.5, 0.75, 0.8]],
@@ -63,6 +67,7 @@ type PlantKind = keyof typeof PLANTS;
 
 export function buildNature(ground: Ground, houses: Spot[]): THREE.Group {
   const rng = mulberry32(41);
+  const { forest: density, palette } = siteNow();
   const spots: Record<PlantKind, THREE.Matrix4[]> = {
     cypress: [],
     olive: [],
@@ -111,7 +116,7 @@ export function buildNature(ground: Ground, houses: Spot[]): THREE.Group {
     const roll = rng();
     if (steep > 1.7 || roll > 0.985) {
       if (rng() < 0.16 && free(x, z, 0.8)) put("rock", x, z, 0.5 + rng() * 1.1);
-    } else if (rng() < forest * 0.62 && y < 14) {
+    } else if (rng() < forest * 0.62 * density && y < 14) {
       if (free(x, z, 0.9)) put(rng() < 0.75 ? "pine" : "cypress", x, z, 0.8 + rng() * 0.5);
     } else if (roll < 0.05 && d > 3) {
       if (free(x, z, 0.8)) put("cypress", x, z, 0.75 + rng() * 0.45);
@@ -123,7 +128,11 @@ export function buildNature(ground: Ground, houses: Spot[]): THREE.Group {
   const group = new THREE.Group();
   for (const kind of Object.keys(spots) as PlantKind[]) {
     const list = spots[kind];
-    const mesh = new THREE.InstancedMesh(PLANTS[kind], kind === "rock" ? paint : foliage, list.length);
+    const mesh = new THREE.InstancedMesh(
+      kind === "rock" ? boulder(palette.rock) : PLANTS[kind],
+      kind === "rock" ? paint : foliage,
+      list.length,
+    );
     const tone = new THREE.Color();
     for (const [i, m] of list.entries()) {
       mesh.setMatrixAt(i, m);

@@ -9,6 +9,8 @@ import { buildBuilding } from "./buildings.ts";
 import { C, dispose, Model } from "./kit.ts";
 import { drawGod } from "./gods.ts";
 import { RELIC_MODELS } from "./relics.ts";
+import { SITES } from "../data/sites.ts";
+import { buildTerrain } from "./terrain.ts";
 import { buildWonder } from "./wonder.ts";
 import { drawVisitor } from "./visitors.ts";
 import { wind } from "./wind.ts";
@@ -200,6 +202,24 @@ export class Portraits {
       base.cyl(r + 0.3, r + 0.3, 0.3, C.marble, [0, -0.54, 0], 36);
       group.add(base.build());
       return group;
+    });
+  }
+
+  /** The bare ground of a site. */
+  site(index: number): string {
+    return this.picture(`site${index}`, 480, 300, 0.62, [0.25, 0.75, 1], () => {
+      const group = new THREE.Group();
+      const sea = new THREE.Mesh(
+        new THREE.CylinderGeometry(74, 74, 1, 40),
+        new THREE.MeshStandardMaterial({ color: 0x1f8fa6, flatShading: true, roughness: 0.5 }),
+      );
+      sea.position.set(0, -0.5, -17);
+      group.add(buildTerrain(SITES[index], 2.4), sea);
+      // The camera of the portraits only sees small things.
+      group.scale.setScalar(0.06);
+      const small = new THREE.Group();
+      small.add(group);
+      return small;
     });
   }
 

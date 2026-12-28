@@ -215,4 +215,12 @@ export const GOALS: readonly Goal[] = [
     reward: { science: 100_000 },
     where: "wonder",
   },
+  {
+    text: "Fonder une nouvelle cité",
+    hint: "Le Colosse veille ici. Une autre île attend tes navires.",
+    now: (s) => s.lineage.length,
+    target: 1,
+    reward: { gold: 100_000 },
+    where: "wonder",
+  },
 ];

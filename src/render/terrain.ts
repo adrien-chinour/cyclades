@@ -2,31 +2,30 @@ import * as THREE from "three";
 import { mulberry32 } from "../core/rng.ts";
 import { smoothstep } from "../core/math.ts";
 import { SLOTS, STREETS } from "../data/city.ts";
-import { heightAt, inland, wobble } from "../data/relief.ts";
+import { heightAt, inland, siteNow, wobble } from "../data/relief.ts";
+import type { Site } from "../data/sites.ts";
 import { geometry, paint } from "./kit.ts";
 
-const SAND = new THREE.Color(0xeedcae);
 const WET = new THREE.Color(0xc7b182);
-const GRASS = new THREE.Color(0xa9b265);
-const MEADOW = new THREE.Color(0x86a052);
-const DRY = new THREE.Color(0xd3bd78);
-const ROCK = new THREE.Color(0xbfae93);
 const PAD = new THREE.Color(0xdcc89b);
 
 const STEP = 1.15;
 const HALF = { x0: -60, x1: 60, z0: -62, z1: 28 };
 
+type Tones = Record<keyof Site["palette"], THREE.Color>;
+
 /** Faceted island: one colour per triangle, from slope, height and distance to the shore. */
-export function buildTerrain(): THREE.Mesh {
+export function buildTerrain(site: Site = siteNow(), step = STEP): THREE.Mesh {
+  const tones = Object.fromEntries(Object.entries(site.palette).map(([k, v]) => [k, new THREE.Color(v)])) as Tones;
   const rng = mulberry32(11);
-  const nx = Math.round((HALF.x1 - HALF.x0) / STEP);
-  const nz = Math.round((HALF.z1 - HALF.z0) / STEP);
+  const nx = Math.round((HALF.x1 - HALF.x0) / step);
+  const nz = Math.round((HALF.z1 - HALF.z0) / step);
   const points: THREE.Vector3[] = [];
   for (let j = 0; j <= nz; j++)
     for (let i = 0; i <= nx; i++) {
-      const x = HALF.x0 + (i + (rng() - 0.5) * 0.62) * STEP;
-      const z = HALF.z0 + (j + (rng() - 0.5) * 0.62) * STEP;
-      points.push(new THREE.Vector3(x, heightAt(x, z), z));
+      const x = HALF.x0 + (i + (rng() - 0.5) * 0.62) * step;
+      const z = HALF.z0 + (j + (rng() - 0.5) * 0.62) * step;
+      points.push(new THREE.Vector3(x, heightAt(x, z, site), z));
     }
   const pos: number[] = [];
   const col: number[] = [];
@@ -39,7 +38,7 @@ export function buildTerrain(): THREE.Mesh {
     const x = (a.x + b.x + c.x) / 3;
     const y = (a.y + b.y + c.y) / 3;
     const z = (a.z + b.z + c.z) / 3;
-    groundColor(color, x, y, z, up).multiplyScalar(0.95 + rng() * 0.1);
+    groundColor(color, x, y, z, up, site, tones).multiplyScalar(0.95 + rng() * 0.1);
     for (const p of [a, b, c]) {
       pos.push(p.x, p.y, p.z);
       col.push(color.r, color.g, color.b);
@@ -65,15 +64,23 @@ export function buildTerrain(): THREE.Mesh {
   return mesh;
 }
 
-function groundColor(out: THREE.Color, x: number, y: number, z: number, up: number): THREE.Color {
+function groundColor(
+  out: THREE.Color,
+  x: number,
+  y: number,
+  z: number,
+  up: number,
+  site: Site,
+  { grass, meadow, dry, rock, sand }: Tones,
+): THREE.Color {
   if (y < 0.15) return out.copy(WET);
   const n = wobble(x * 0.8 + 3, z * 0.8);
   out
-    .copy(GRASS)
-    .lerp(MEADOW, smoothstep(-0.2, 0.6, n))
-    .lerp(DRY, smoothstep(0.1, 0.7, wobble(x * 0.5, z * 0.5 + 9)));
-  out.lerp(SAND, 1 - smoothstep(1.5, 3.4, inland(x, z)));
-  out.lerp(ROCK, Math.max(1 - smoothstep(0.7, 0.86, up), smoothstep(10.5, 14, y) * 0.8));
+    .copy(grass)
+    .lerp(meadow, smoothstep(-0.2, 0.6, n))
+    .lerp(dry, smoothstep(0.1, 0.7, wobble(x * 0.5, z * 0.5 + 9)));
+  out.lerp(sand, 1 - smoothstep(1.5, 3.4, inland(x, z, site)));
+  out.lerp(rock, Math.max(1 - smoothstep(0.7, 0.86, up), smoothstep(10.5, 14, y) * 0.8));
   for (const s of SLOTS) {
     const near = Math.hypot(x - s.x, z - s.z);
     if (near < s.r + 1) out.lerp(PAD, (1 - smoothstep(s.r * 0.72, s.r + 1, near)) * 0.85);

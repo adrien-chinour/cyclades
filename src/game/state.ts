@@ -4,6 +4,7 @@ import { SLOTS, type BuildingKind, type PlotId, type Slot, type UniqueKind } fro
 import type { GodId } from "../data/ages.ts";
 import type { Branch } from "../data/research.ts";
 import type { Heading, RelicId } from "../data/odyssey.ts";
+import type { HeritageId } from "../data/sites.ts";
 import type { SequelId, VisitId } from "../data/visitors.ts";
 import { NO_ARMY, type Army, type Unit } from "../data/war.ts";
 
@@ -90,6 +91,14 @@ export interface Odyssey {
   last: Landfall | null;
 }
 
+/** A city left behind, which still sends its tribute. */
+export interface Elder {
+  /** Index in SITES. */
+  site: number;
+  population: number;
+  heritage: HeritageId;
+}
+
 /**
  * The whole game. Stocks and growth are only written down at `at`, the last time their rates changed; in between
  * they follow a straight line, read with `stockAt`. That is what makes a long absence exact.
@@ -157,6 +166,10 @@ export interface GameState {
   renown: number;
   /** The colossus: finished stages, goods brought for the next one, and when its work ends, or 0. */
   wonder: { stage: number; given: Cost; ends: number };
+  /** Island of the city: index in SITES. */
+  site: number;
+  /** Cities founded before this one, oldest first, each with what it handed down. */
+  lineage: Elder[];
 }
 
 /** Building of a slot: its own, or the one chosen for the plot. */
@@ -164,6 +177,9 @@ export const kindOn = (plots: GameState["plots"], slot: Slot): BuildingKind | nu
   slot.kind ?? plots[slot.id as PlotId] ?? null;
 export const slotOf = (plots: GameState["plots"], kind: BuildingKind): Slot | null =>
   SLOTS.find((slot) => kindOn(plots, slot) === kind) ?? null;
+
+/** The map has room for the last three. */
+export const eldersOnMap = (s: GameState): Elder[] => s.lineage.slice(-3);
 
 export function newGame(now: number): GameState {
   return {
@@ -221,5 +237,7 @@ export function newGame(now: number): GameState {
     later: [],
     renown: 0,
     wonder: { stage: 0, given: {}, ends: 0 },
+    site: 0,
+    lineage: [],
   };
 }

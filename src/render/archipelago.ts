@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { clamp, lerp, smoothstep } from "../core/math.ts";
 import { mulberry32 } from "../core/rng.ts";
-import { HOME, ISLAND_IDS, ISLANDS, LAIR, MIST, type IslandId } from "../data/archipelago.ts";
-import { wobble } from "../data/relief.ts";
+import { ELDER_SPOTS, HOME, ISLAND_IDS, ISLANDS, LAIR, MIST, type IslandId } from "../data/archipelago.ts";
+import { siteNow, wobble } from "../data/relief.ts";
+import { SITES } from "../data/sites.ts";
 import { house } from "./buildings.ts";
 import { C, geometry, Model, paint } from "./kit.ts";
 import { boat } from "./life.ts";
@@ -11,8 +12,10 @@ import { Daylight, type Hour } from "./light.ts";
 import { Mist } from "./mist.ts";
 import { Puffs } from "./puffs.ts";
 import { buildSea, type Sea } from "./sea.ts";
+import { drawWonder } from "./wonder.ts";
 
-export type Place = IslandId | "home" | "lair" | "mist";
+export type ElderId = "elder0" | "elder1" | "elder2";
+export type Place = IslandId | ElderId | "home" | "lair" | "mist";
 /** Places with ground under them. */
 type Land = Exclude<Place, "mist">;
 
@@ -23,10 +26,17 @@ export interface Route {
   returns: number;
 }
 
-const PLACES: Record<Land, typeof HOME> = { home: HOME, lair: LAIR, ...ISLANDS };
-const SPOTS: Record<Place, typeof HOME> = { ...PLACES, mist: MIST };
+/** The older cities join them when the map is drawn. */
+const PLACES = { home: HOME, lair: LAIR, ...ISLANDS } as Partial<Record<Land, typeof HOME>> as Record<
+  Land,
+  typeof HOME
+>;
+const SPOTS = { ...PLACES, mist: MIST } as Record<Place, typeof HOME>;
+export const isElder = (place: Place): place is ElderId => place.startsWith("elder");
+/** Places with a village as large as a city. */
+const cityLike = (id: Land): boolean => id === "home" || isElder(id);
 /** Bare rock colour of each island: the goods show from afar. */
-const ROCKS: Record<Land, number> = {
+const ROCKS = {
   home: 0xbfae93,
   lair: 0x5d5560,
   syros: 0xa99a78,
@@ -35,7 +45,7 @@ const ROCKS: Record<Land, number> = {
   milos: 0xdcc35a,
   thera: 0x7d6a72,
   kea: 0xb59a80,
-};
+} as Record<Land, number>;
 
 const nearest = (x: number, z: number): { id: Land; d: number } => {
   let best: { id: Land; d: number } = { id: "home", d: -Infinity };
@@ -132,7 +142,7 @@ function settle(): THREE.Group {
       const [x, z] = [p.x + Math.sin(a) * r, p.z + Math.cos(a) * r];
       const y = heightAt(x, z);
       if (y < 0.5 || y > p.peak * 0.75) continue;
-      if (id !== "lair" && homes < (id === "home" ? 14 : 7) && z > p.z - 1) {
+      if (id !== "lair" && homes < (cityLike(id) ? 14 : 7) && z > p.z - 1) {
         homes++;
         m.group({ at: [x, y - 0.08, z], rot: [0, m.rng() - 0.5, 0], scale: [0.36, 0.36, 0.36] }, () =>
           house(m, 2, 1.7, 1.4, 1, i % 3 === 0),
@@ -151,14 +161,22 @@ function settle(): THREE.Group {
     m.cyl(0.85, 0.85, 0.4, 0x4c4240, [0, 2.6, 0], 8);
     pennant(m, 0x1c1719, 3);
   });
-  // Our acropolis, to know home at a glance.
-  m.group({ at: [HOME.x, heightAt(HOME.x, HOME.z) - 0.15, HOME.z], scale: [0.42, 0.42, 0.42] }, () => {
-    m.box(4, 0.4, 5.6, C.marble);
-    for (const x of [-1.4, 1.4]) m.colonnade([x, 0.4, -2.2], [x, 0.4, 2.2], 5, 2, 0.2);
-    m.box(1.8, 2, 3.6, C.limeShade, [0, 0.4, 0]);
-    m.group({ at: [0, 2.4, 0], rot: [0, Math.PI / 2, 0] }, () => m.gable(5.4, 3.8, 1, [0, 0, 0]));
-  });
+  // Our acropolis, to know home at a glance, and those of the older cities.
+  for (const [id, { x, z, r }] of (Object.entries(PLACES) as [Land, typeof HOME][]).filter(([id]) => cityLike(id))) {
+    const size = id === "home" ? 0.42 : 0.3;
+    m.group({ at: [x, heightAt(x, z) - 0.15, z], scale: [size, size, size] }, () => acropolis(m));
+    // The colossus still stands there.
+    if (id !== "home")
+      m.group({ at: [x + r * 0.95, 0.1, z + r * 0.62], scale: [0.3, 0.3, 0.3] }, () => drawWonder(m, 5));
+  }
   return m.build();
+}
+
+function acropolis(m: Model): void {
+  m.box(4, 0.4, 5.6, C.marble);
+  for (const x of [-1.4, 1.4]) m.colonnade([x, 0.4, -2.2], [x, 0.4, 2.2], 5, 2, 0.2);
+  m.box(1.8, 2, 3.6, C.limeShade, [0, 0.4, 0]);
+  m.group({ at: [0, 2.4, 0], rot: [0, Math.PI / 2, 0] }, () => m.gable(5.4, 3.8, 1, [0, 0, 0]));
 }
 
 /** Second scene of the game: the seven islands seen from high above, and the ships on their way. */
@@ -180,7 +198,14 @@ export class ArchipelagoView {
   private readonly rest = new THREE.Vector3();
   private glide: THREE.Vector3 | null = null;
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** `elders`: sites of the cities founded before, oldest first. The map has room for the last three. */
+  constructor(canvas: HTMLCanvasElement, elders: readonly number[]) {
+    ROCKS.home = siteNow().palette.rock;
+    for (const [i, site] of elders.slice(-ELDER_SPOTS.length).entries()) {
+      const id = `elder${i}` as ElderId;
+      PLACES[id] = SPOTS[id] = ELDER_SPOTS[i];
+      ROCKS[id] = SITES[site].palette.rock;
+    }
     this.sea = buildSea(heightAt);
     this.daylight = new Daylight(this.scene, 2048, [[HOME.x, 6, HOME.z + 5]]);
     this.scene.add(this.sea.mesh, land(), settle());
@@ -292,7 +317,9 @@ export class ArchipelagoView {
   /** Projected position of an island's name, from -1 to 1. */
   anchor(place: Place): THREE.Vector3 {
     const p = SPOTS[place];
-    return new THREE.Vector3(p.x, p.peak + (place === "home" ? 3 : 1.6), p.z).project(this.camera);
+    return new THREE.Vector3(p.x, p.peak + (place === "home" ? 3 : isElder(place) ? 2.4 : 1.6), p.z).project(
+      this.camera,
+    );
   }
 
   /** Ships follow a curve out, and come back along it. */

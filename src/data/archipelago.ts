@@ -28,6 +28,13 @@ export const LAIR = { x: 1, z: -21, r: 4.2, peak: 5 };
 /** Where the map ends, and the odysseys begin. */
 export const MIST = { x: 33, z: -19, r: 7, peak: 1.5 };
 
+/** Where the older cities stand, once there are some. */
+export const ELDER_SPOTS = [
+  { x: -12, z: 27, r: 5.4, peak: 3.4 },
+  { x: 6, z: 28.5, r: 4.8, peak: 3 },
+  { x: -27, z: 29, r: 4.6, peak: 3 },
+] as const;
+
 export const ISLANDS: Record<IslandId, Island> = {
   syros: {
     name: "Syros",

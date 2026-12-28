@@ -19,6 +19,7 @@ import {
   honour,
   learn,
   offerWonder,
+  refound,
   raze,
   rubble,
   sail,
@@ -32,7 +33,8 @@ import { stockAt } from "./game/economy.ts";
 import { STAGES, WONDER_SLOT } from "./data/wonder.ts";
 import { visitOf } from "./data/visitors.ts";
 import { outcome } from "./game/visitors.ts";
-import { newGame, slotOf, type GameState } from "./game/state.ts";
+import { useSite } from "./data/relief.ts";
+import { eldersOnMap, newGame, slotOf, type GameState } from "./game/state.ts";
 import type { Place, Route } from "./render/archipelago.ts";
 import type { Hour } from "./render/light.ts";
 import { Portraits } from "./render/portraits.ts";
@@ -62,10 +64,16 @@ const touch = window.matchMedia("(pointer: coarse)").matches;
 
 const portraits = new Portraits();
 usePortraits(portraits);
-const view = new CityView(canvas, touch);
+const opened = load(localStorage, Date.now());
+/** The world is built once, for one island and one map: another city reloads the page. */
+const worldOf = (game: GameState): string => `${game.site}|${game.lineage.map((l) => l.site).join()}`;
+const world = worldOf(opened.state);
+useSite(opened.state.site);
+const elders = eldersOnMap(opened.state).map((l) => l.site);
+const view = new CityView(canvas, touch, elders);
 const plaques = new Plaques(document.querySelector<HTMLElement>("#plaques")!, view, choose);
 const islands = document.querySelector<HTMLElement>("#islands")!;
-const names = new IslandNames(islands, view, chooseIsland);
+const names = new IslandNames(islands, view, chooseIsland, elders);
 
 function readLight(): Light {
   const saved = localStorage.getItem(LIGHT_KEY);
@@ -112,7 +120,7 @@ let known = 0;
 
 function start(): UiState {
   const now = Date.now();
-  const { state: saved, savedAt } = load(localStorage, now);
+  const { state: saved, savedAt } = opened;
   known = savedAt ?? 0;
   const game = advance(saved, now);
   return {
@@ -124,6 +132,7 @@ function start(): UiState {
     light: readLight(),
     absence: savedAt === null ? null : absence(saved, savedAt, game, now),
     news: [],
+    founding: false,
     talk: null,
     unsaved: false,
     cloud: { status: "none" },
@@ -164,6 +173,11 @@ let hovered: Slot | null = null;
 let hoveredPlace: Place | null = null;
 
 function refresh(): void {
+  if (worldOf(state.game) !== world && !state.unsaved) {
+    // Already saved by whoever changed it; saved again in case the change came from another device.
+    store();
+    if (!state.unsaved) return location.reload();
+  }
   const { game, now } = state;
   const tiers = Object.fromEntries(
     Object.entries(game.levels).map(([k, l]) => [k, tierOf(k as BuildingKind, l)]),
@@ -342,6 +356,19 @@ const actions: UiActions = {
     view.celebrate("palace");
     play("done");
   },
+  openFounding() {
+    state.founding = true;
+    refresh();
+  },
+  closeFounding() {
+    state.founding = false;
+    refresh();
+  },
+  refound(site, heritage) {
+    state.founding = false;
+    play("done");
+    act((game, now) => refound(game, site, heritage, now));
+  },
   offerWonder(goods) {
     const before = state.game.wonder;
     act((game, now) => offerWonder(game, goods, now));
@@ -510,6 +537,7 @@ window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (state.absence) actions.closeAbsence();
   else if (ageAt(state.game.levels.palace) > state.game.age) actions.greetAge();
+  else if (state.founding) actions.closeFounding();
   else if (state.talk) actions.dismiss();
   else if (state.screen === "archipelago" && state.island) chooseIsland(null);
   else if (state.screen !== "city") go("city");

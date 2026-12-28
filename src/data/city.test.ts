@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { type BuildingKind, BUILDINGS, SLOTS, STREETS } from "./city.ts";
+import { SITES } from "./sites.ts";
 import { isUnique } from "./unique.ts";
 import { heightAt, inland } from "./relief.ts";
 
@@ -19,20 +20,20 @@ describe("emplacements de la cité", () => {
         expect(Math.hypot(a.x - b.x, a.z - b.z), `${a.id} / ${b.id}`).toBeGreaterThan(a.r + b.r);
   });
 
-  it("chaque emplacement est au sec, sur sa plateforme", () => {
+  it.each(SITES)("chaque emplacement de $name est au sec, sur sa plateforme", (site) => {
     for (const s of SLOTS) {
-      expect(inland(s.x, s.z), s.id).toBeGreaterThan(0);
-      expect(heightAt(s.x, s.z), s.id).toBeCloseTo(s.y, 1);
+      expect(inland(s.x, s.z, site), s.id).toBeGreaterThan(0);
+      expect(heightAt(s.x, s.z, site), s.id).toBeCloseTo(s.y, 1);
     }
   });
 
-  it("le port et le chantier naval touchent l’eau, les rues non", () => {
+  it.each(SITES)("à $name, le port et le chantier naval touchent l’eau, les rues non", (site) => {
     for (const id of ["harbor", "shipyard"]) {
       const s = SLOTS.find((slot) => slot.id === id)!;
       const reach = s.r + 4;
-      expect(heightAt(s.x + Math.sin(s.turn) * reach, s.z + Math.cos(s.turn) * reach), id).toBeLessThan(0);
+      expect(heightAt(s.x + Math.sin(s.turn) * reach, s.z + Math.cos(s.turn) * reach, site), id).toBeLessThan(0);
     }
-    for (const street of STREETS) for (const [x, z] of street) expect(heightAt(x, z)).toBeGreaterThan(0.3);
+    for (const street of STREETS) for (const [x, z] of street) expect(heightAt(x, z, site)).toBeGreaterThan(0.3);
   });
 
   it("les rues relient tous les emplacements à l’agora", () => {
