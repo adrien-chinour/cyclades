@@ -67,6 +67,7 @@ les 20 dernières versions de chaque cité et 14 copies quotidiennes de la base.
 Événements, erreurs et images par seconde partent vers Vigie (`code/vigie`), l'outil d'observabilité commun aux projets.
 
 - Le navigateur envoie à `POST /api/vigie`, que notre serveur relaie avec la clé : Vigie ne voit pas l'adresse du joueur.
+- Le début de visite porte le nom du site d'où vient le joueur (`referrer`), sans la page ni ses paramètres.
 - Le serveur y ajoute la durée des appels à l'API et ses erreurs, reliées à la visite par l'en-tête `X-Vigie-Session`.
 - « Statistiques anonymes », dans le menu, coupe tout : rien n'est enregistré ni envoyé, l'en-tête non plus.
 - Un événement s'ajoute dans `src/telemetry/catalog.ts`, avec sa description.

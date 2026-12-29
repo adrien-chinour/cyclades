@@ -11,7 +11,7 @@
     "qa": "vp check --deny-warnings && vp test"
   },
   "dependencies": {
-    "@adrien-chinour/vigie": "0.3.0",
+    "@adrien-chinour/vigie": "0.4.0",
     "@fontsource-variable/commissioner": "^5.0.0",
     "@fontsource/gfs-didot": "^5.0.0",
     "preact": "^11.3.0",
